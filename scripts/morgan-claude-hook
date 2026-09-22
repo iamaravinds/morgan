@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Claude Code hook → Morgan. Wired to the Stop and Notification hooks so Morgan can tell you when a
+Claude session finishes or is waiting on you, what it's asking, and jump you back to that terminal.
+
+Claude Code invokes this with the hook payload as JSON on stdin. We pull out the event, the project,
+a short "what's happening" line (the last assistant message / the notification text), the terminal app
+that session is running in, and hand it all to Morgan via `Morgan --claude '<json>'`.
+"""
+import sys, os, json, subprocess, glob
+
+def find_morgan():
+    if os.environ.get("MORGAN_BIN") and os.access(os.environ["MORGAN_BIN"], os.X_OK):
+        return os.environ["MORGAN_BIN"]
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in ["/Applications/Morgan.app/Contents/MacOS/Morgan",
+              os.path.expanduser("~/Applications/Morgan.app/Contents/MacOS/Morgan"),
+              os.path.join(os.path.dirname(here), "build/Morgan.app/Contents/MacOS/Morgan")]:
+        if os.access(p, os.X_OK):
+            return p
+    return None
+
+def last_assistant_text(transcript_path):
+    """The text of the final assistant message in the transcript (what it last said / asked)."""
+    try:
+        with open(transcript_path, "r") as f:
+            lines = f.readlines()
+    except Exception:
+        return "", False
+    for line in reversed(lines[-400:]):
+        try:
+            o = json.loads(line)
+        except Exception:
+            continue
+        if o.get("type") != "assistant":
+            continue
+        msg = o.get("message", {})
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content", [])
+        texts, asking = [], False
+        if isinstance(content, list):
+            for b in content:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text":
+                    texts.append(b.get("text", ""))
+                if b.get("type") == "tool_use" and b.get("name") in ("AskUserQuestion", "ExitPlanMode"):
+                    asking = True
+        elif isinstance(content, str):
+            texts.append(content)
+        text = "\n".join(t.strip() for t in texts if t.strip()).strip()
+        if text or asking:
+            return text, asking
+    return "", False
+
+def main():
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        payload = {}
+    event = payload.get("hook_event_name", "")
+    cwd = payload.get("cwd") or os.getcwd()
+    project = os.path.basename(cwd.rstrip("/")) or cwd
+    transcript = payload.get("transcript_path", "")
+    message = payload.get("message", "")          # present on Notification
+    session = payload.get("session_id", "")
+
+    snippet, asking = last_assistant_text(transcript) if transcript else ("", False)
+    # keep it short for a bubble
+    if len(snippet) > 400:
+        snippet = snippet[:397] + "…"
+
+    out = {
+        "event": event,
+        "project": project,
+        "cwd": cwd,
+        "session": session,
+        "message": message,
+        "snippet": snippet,
+        "asking": asking,
+        "term": os.environ.get("TERM_PROGRAM", ""),
+        "termName": os.environ.get("__CFBundleIdentifier", ""),
+    }
+    morgan = find_morgan()
+    if morgan:
+        try:
+            subprocess.run([morgan, "--claude", json.dumps(out)], timeout=5)
+        except Exception:
+            pass
+    # never block Claude Code
+    sys.exit(0)
+
+if __name__ == "__main__":
+    main()

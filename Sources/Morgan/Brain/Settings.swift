@@ -1,0 +1,187 @@
+import Foundation
+import Combine
+
+struct SettingsData: Codable {
+    // Identity
+    var petName = "Morgan"
+    var userName = ""                 // empty -> character's default ("Boss", "Bub", ...)
+    var characterID = "stark"
+    var customPersonality = ""        // empty -> character default
+    var aboutYou = ""                 // free text bio for the LLM
+    var primaryColor: String? = nil   // hex overrides (nil = character default)
+    var secondaryColor: String? = nil
+    var accentColor: String? = nil
+    var scale: Double = 4             // coarse pixel size in points (sprite = 20×scale wide)
+    var smoothPixels = true           // Scale2x edge rounding
+
+    // Behaviour
+    var greetOnLaunch = true
+    var idleChatterEnabled = true
+    var idleChatterMinMinutes = 15
+    var idleChatterMaxMinutes = 45
+    var quietHoursEnabled = false
+    var quietStartHour = 22
+    var quietEndHour = 8
+    var bubbleSeconds: Double = 8
+    var bubbleOpacity: Double = 0.78   // translucency of the speech bubble and news panel (0.4 … 1.0)
+    var overFullscreen = true
+    var sleepAfterMinutes = 5
+    var reactToDrag = true
+
+    // Interval reminders (minutes)
+    var waterEnabled = true
+    var waterMinutes = 45
+    var stretchEnabled = false
+    var stretchMinutes = 60
+    var eyesEnabled = false
+    var eyesMinutes = 20
+    var postureEnabled = false
+    var postureMinutes = 30
+    var standupEnabled = false
+    var standupMinutes = 90
+
+    // Sounds
+    var soundsEnabled = true
+    var chatterSound = "Pop"
+    var reminderSound = "Glass"
+    var soundVolume: Double = 0.6
+
+
+    // LLM
+    var llmProvider = "off"           // off | openai | anthropic
+    var llmBaseURL = "http://localhost:11434/v1"
+    var llmModel = "llama3.2"
+    var llmMaxTokens = 800
+    var llmTemperature: Double = 0.8
+    var llmHistoryTurns = 8
+
+    // Tricks
+    var tricksEnabled = true
+    var trickMinMinutes = 6
+    var trickMaxMinutes = 20
+    var trickSounds = true
+    var trickGain: Double = 0.25   // perceptual slider; actual gain = value²
+    var trickSlow: Double = 1.7    // >1 = trick animations play slower (time-stretch)
+
+    // Global shortcuts (Carbon hotkeys). Format: ctrl+alt+space
+    var hotkeysEnabled = true
+    var hotkeyChat = "ctrl+alt+space"
+    var hotkeyTrick = "ctrl+alt+t"
+    var hotkeyHero = "ctrl+alt+h"
+    var hotkeyHome = "ctrl+alt+g"     // go home / come back
+    var hotkeyFocus = "ctrl+alt+f"    // start / stop a focus block
+    var hotkeyClipboard = "ctrl+alt+c" // run the clipboard through the brain
+
+    // Focus timer
+    var focusMinutes = 25
+    var breakMinutes = 5
+    var focusInMenuBar = true         // countdown next to the menu bar icon
+
+    // Notes / to-dos / morning brief
+    var briefEnabled = true           // one morning brief per calendar day
+
+    // Dev buddy
+    var devBuddyEnabled = false
+    var gitWatchEnabled = false
+    var watchedRepos: [String] = []
+    var gitCheckMinutes = 20          // how often to scan the repos
+    var gitIdleMinutes = 120          // uncommitted-and-idle nudge threshold
+    var prRadarEnabled = false
+    var prPollMinutes = 15
+    var logWatchEnabled = false
+    var logWatchPath = ""
+
+    // Claude Code session watcher (hooks call `Morgan --claude`)
+    var claudeWatchEnabled = false
+    var claudeNotifyWaiting = true    // Claude is asking / needs input
+    var claudeNotifyDone = true       // a session finished a turn
+    var claudeNagMinutes = 5          // escalate if a session waits on you this long
+
+    // Screen awareness (Morgan reads the screen it's sitting on)
+    var screenAwareEnabled = true     // keep a light read of the front app/window for context
+    var screenOCR = true              // when scanning, also OCR the region behind the pet (needs Screen Recording)
+    var screenChatter = false         // occasional unprompted remark about what you're doing
+    var atHome = false                // pet is parked in the notch (hidden) until brought back
+
+    var tipsEnabled = true            // occasional shortcut / command tips
+
+    // Movie quotes
+    var quotesEnabled = true
+    var quoteMinutes = 40
+
+    // News
+    var newsEnabled = true
+    var newsMinutes = 90
+    var newsRefreshMinutes = 60
+    var newsHN = true
+    var newsReddit = true
+    var newsSubreddits = "artificial, technology, MachineLearning, LocalLLaMA, gadgets, programming"
+    var newsRSS = "https://www.theverge.com/rss/index.xml\nhttps://feeds.arstechnica.com/arstechnica/technology-lab\nhttps://techcrunch.com/category/artificial-intelligence/feed/\nhttps://www.technologyreview.com/topic/artificial-intelligence/feed"
+    var newsKeywords = "AI, LLM, OpenAI, Anthropic, Claude, GPT, Gemini, Apple, Google, Nvidia, robot, open source, chip, Swift"
+    var newsLLMSpin = true
+
+    // Misc
+    var presetsPath: String? = nil
+    var windowX: Double? = nil
+    var windowY: Double? = nil
+    var launchAtLogin = false
+}
+
+final class Settings: ObservableObject {
+    static let shared = Settings()
+
+    static let dir: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appendingPathComponent("Morgan", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+    static let file = dir.appendingPathComponent("settings.json")
+
+    @Published var data: SettingsData {
+        didSet { save() }
+    }
+
+    private init() {
+        data = Settings.load()
+    }
+
+    /// Tolerant load: merges saved keys over defaults so new fields never break old files.
+    private static func load() -> SettingsData {
+        let defaults = SettingsData()
+        guard let raw = try? Data(contentsOf: file),
+              let saved = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+              let defData = try? JSONEncoder().encode(defaults),
+              var merged = try? JSONSerialization.jsonObject(with: defData) as? [String: Any]
+        else { return defaults }
+        for (k, v) in saved { merged[k] = v }
+        guard let m = try? JSONSerialization.data(withJSONObject: merged),
+              let s = try? JSONDecoder().decode(SettingsData.self, from: m) else { return defaults }
+        return s
+    }
+
+    private func save() {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let d = try? enc.encode(data) { try? d.write(to: Settings.file, options: .atomic) }
+    }
+
+    var character: PetCharacter { Characters.get(data.characterID) }
+    var userName: String { data.userName.isEmpty ? character.callsYou : data.userName }
+    var petName: String { data.petName.isEmpty ? "Morgan" : data.petName }
+
+    var newsKeywordList: [String] {
+        data.newsKeywords.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+    }
+    var newsRSSList: [String] {
+        data.newsRSS.split(whereSeparator: { $0 == "\n" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("http") }
+    }
+
+    var isQuietHours: Bool {
+        guard data.quietHoursEnabled else { return false }
+        let h = Calendar.current.component(.hour, from: Date())
+        let s = data.quietStartHour, e = data.quietEndHour
+        if s == e { return false }
+        return s < e ? (h >= s && h < e) : (h >= s || h < e)
+    }
+}
