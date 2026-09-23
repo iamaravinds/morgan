@@ -46,6 +46,10 @@ Regenerate with `.build/release/Morgan --render-sheet docs/sprites.png` or `--re
 First launch: a pixel hero appears bottom-right and a menu-bar icon (its head) appears top-right.
 Sounds and system notifications may ask for permission once.
 
+Command Line Tools with the macOS 27 SDK fail with `plugin for module 'SwiftUIMacros' not found`: that SDK's `@State` is a
+macro whose plugin only Xcode ships. `build.sh` detects this and builds against the newest installed SDK that doesn't need
+it (26.x); install Xcode, or export `SDKROOT` yourself, to change that.
+
 ## Using it
 
 | Do this | Result |

@@ -4,7 +4,36 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-echo "▶ swift build -c $CONFIG"
+
+# Toolchain guard. The macOS 27 SDK's SwiftUI implements `@State` as a macro whose plugin (SwiftUIMacros) ships only
+# with Xcode, so with the Command Line Tools alone `swift build` fails: "plugin for module 'SwiftUIMacros' not found".
+# In that case build against the newest installed SDK whose SwiftUI still has @State as a plain property wrapper (26.x
+# runs fine on macOS 27; the deployment target stays 14.0). Older SDKs also reference SwiftUIMacros, but only for
+# @Entry / @Animatable, which Morgan does not use, so the test is specifically for StateMacro.
+# Override by exporting SDKROOT=/path/to/MacOSX.sdk yourself.
+state_is_macro() {   # $1 = SDK path; true when its SwiftUI declares @State via the SwiftUIMacros plugin
+  grep -qs 'type: "StateMacro"' "$1"/System/Library/Frameworks/SwiftUI*.framework/Modules/*.swiftmodule/arm64*-apple-macos.swiftinterface 2>/dev/null
+}
+if [ -z "${SDKROOT:-}" ]; then
+  ACTIVE_SDK="$(xcrun --show-sdk-path 2>/dev/null || true)"
+  DEV="$(xcode-select -p 2>/dev/null || true)"
+  HAS_PLUGIN=no
+  for d in "$DEV/usr/lib/swift/host/plugins" "$DEV/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins"; do
+    [ -e "$d/libSwiftUIMacros.dylib" ] && HAS_PLUGIN=yes
+  done
+  if [ -n "$ACTIVE_SDK" ] && [ "$HAS_PLUGIN" = no ] && state_is_macro "$ACTIVE_SDK"; then
+    for sdk in $(ls -d "$(dirname "$ACTIVE_SDK")"/MacOSX[0-9]*.[0-9]*.sdk 2>/dev/null | sort -rV || true); do
+      if ! state_is_macro "$sdk"; then export SDKROOT="$sdk"; break; fi
+    done
+    if [ -n "${SDKROOT:-}" ]; then
+      echo "ℹ️  This toolchain lacks the SwiftUIMacros plugin that $(basename "$ACTIVE_SDK") needs; building against $(basename "$SDKROOT") instead."
+    else
+      echo "⚠️  This toolchain lacks the SwiftUIMacros plugin and no older SDK is installed. Install Xcode, or export SDKROOT pointing at an SDK whose SwiftUI predates the @State macro." >&2
+    fi
+  fi
+fi
+
+echo "▶ swift build -c $CONFIG${SDKROOT:+  (SDKROOT=$SDKROOT)}"
 swift build -c "$CONFIG" 2>&1 | grep -v "^\[" | tail -20
 
 BIN=".build/$CONFIG/Morgan"
