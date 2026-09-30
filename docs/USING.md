@@ -1,0 +1,238 @@
+# Using Morgan
+
+Build, run, talk to it, and everything it keeps for you: reminders, notes, to-dos, focus, news, history, settings, its voice, what it sees on your screen. Back to the [README](../README.md).
+
+## Build & run
+
+```bash
+./scripts/run.sh          # builds build/Morgan.app and launches it
+./scripts/install.sh      # copies to /Applications (needed for "Launch at login")
+```
+
+First launch: MORGAN boots bottom-right (a cloud of motes gathers into the sphere and spells its name) and a menu-bar icon (a small lattice) appears top-right.
+Sounds and system notifications may ask for permission once.
+
+Command Line Tools with the macOS 27 SDK fail with `plugin for module 'SwiftUIMacros' not found`: that SDK's `@State` is a
+macro whose plugin only Xcode ships. `build.sh` detects this and builds against the newest installed SDK that doesn't need
+it (26.x); install Xcode, or export `SDKROOT` yourself, to change that.
+
+
+## Using it
+
+| Do this | Result |
+|---|---|
+| **Drag** the pet | moves anywhere, across screens, remembers position. Dragging is silent: it cancels any trick and its sound, stops speech, and the drop reaction is text only |
+| **Click** the pet | opens the chat bubble, type + Enter |
+| **Right-click** | menu: talk, remember, remind, character, quiet, hide, settings |
+| **Menu-bar icon** | same menu + show/hide + reload presets |
+| **Double-click** | random trick |
+| **⌃⌥Space** | focus the chat from anywhere (toggle) |
+| **⌃⌥G** | go home to the notch / come back |
+| **⌃⌥T** | random trick |
+| Leave the Mac idle | it falls asleep (dims to 40%, sags, almost stops turning), wakes when you're back |
+| Wait a few minutes | it does a trick on its own, and every ~90 min drops a tech/AI headline |
+
+### Things you can type (work fully offline)
+
+```
+remember I like my chai with less sugar
+what do you remember
+forget chai
+remind me to call mom in 30 minutes
+remind me to stand up at 3pm
+remind me to submit timesheet tomorrow at 10am
+reminders  /  cancel reminder mom
+call me Chief
+your name is Jarvis
+drank water            (resets the water timer)
+be quiet for 2 hours   (mutes chatter)
+joke  /  time  /  date  /  help  /  wave
+do a trick  /  mobius  /  reactor  /  bifrost  /  tesseract  /  moods  /  quote  /  full screen off
+ask claude why does build.sh fall back to the 26.5 SDK   /   what did claude do
+news  /  news about apple  /  more news  /  open   (opens the last headline in your browser)
+history  /  history chai  /  what did we talk about   (searchable chat history panel)
+```
+Anything else goes to the LLM if one is configured, otherwise it tells you to plug a brain in.
+
+### From the shell (Raycast / Alfred / cron / scripts)
+
+```bash
+build/Morgan.app/Contents/MacOS/Morgan --send "remind me to stretch in 25 minutes"
+build/Morgan.app/Contents/MacOS/Morgan --say "Deploy finished. Go celebrate."
+```
+
+
+## Settings (menu bar → Settings…, or ⌘,)
+
+- **General** — pet name, what it calls you, greet on launch, comment frequency, bubble duration, **bubble & news opacity** (blurred translucent backgrounds, default 78%), quiet hours, **global shortcuts** (chat / trick / random scene, editable, e.g. `cmd+shift+m`), over-fullscreen, launch at login, sleep timeout.
+- **Character** — MORGAN's colours (dots, links, core), mood tints on/off, full-screen light on/off, size, and the personality the LLM brain plays.
+- **Reminders** — water / stretch / eye-break / posture / stand-up intervals, plus the list of reminders you've set.
+- **Sounds** — system sound per event + effects volume; **trick sounds** are synthesised in-app (plasma charge + blast, thrusters, whoosh, shield clang, web thwip/splat, claw snikt, thunder, thud, boing, glug, spark, beep, catch, chomp) with their own volume slider and preview buttons.
+
+
+## Useful stuff
+
+**Focus timer.** `focus 25`, `focus on the PR`, `pomodoro 45` → MORGAN stands guard for the block: no chatter, quotes, news,
+tricks or health nags until it ends (your own reminders still fire). The menu bar shows `🎯 24:59` next to the icon.
+When time is up: a set piece as the reward, a line with today's session count and your day streak, a macOS notification,
+and a **Break 5 min** button on the bubble. `break`, `break 10`, `stop focus`, `focus status`. Hotkey ⌃⌥F starts or stops.
+Defaults live in Settings → General → Focus timer; completed blocks are logged in `memory.json` (`focusLog`).
+
+**Shell notifier.** `scripts/morgan-notify` wraps any command and has MORGAN report the result with a line in character,
+a bubble and a notification: `morgan-notify swift build`, `morgan-notify -t tests npm test`, or directly
+`morgan-notify --ok "Deploy done"` / `morgan-notify --fail "CI red"`. The exit code passes through, so it works in
+`&&` chains and CI scripts. Under the hood: `Morgan --notify ok|fail "text"` (DistributedNotificationCenter).
+`scripts/install.sh` links it into `/usr/local/bin`. Git hook example (`.git/hooks/post-commit`):
+`#!/bin/sh` / `morgan-notify --ok "Committed: $(git log -1 --pretty=%s)"`.
+
+**Clipboard brain.** Copy anything, press ⌃⌥C: code and short snippets get explained, long prose summarised, answer in the
+bubble with a **Copy** button. Explicit modes by chat or the menu bar (Clipboard brain ▸): `explain`, `summarise`,
+`fix grammar` (outputs only the corrected text), `translate to Tamil`, `reply` (drafts an answer to the copied message),
+`regex` (regex for the copied description or examples), or free-form `clip: turn this into a bullet list`. Runs on the
+configured LLM with low temperature and no chat history; results are logged to the chat history for search.
+
+
+## Notes, to-dos & your day
+
+**Quick capture.** Say `note: <anything>` and it is saved and appended to `~/Library/Application Support/Morgan/inbox.md`
+(a plain Markdown log you can point Obsidian or a script at). Say `todo: <task>` (or `task:`, `add todo …`) to add a to-do.
+
+**To-do list.** `todos` (or `tasks`, `my list`) opens a checkable panel beside the pet: tick items off, add a line, clear the
+done ones. `done <task>` ticks the best match by chat. The menu bar shows the open count under **To-dos…**.
+
+**Recurring reminders.** Beyond one-shots, Morgan understands repeats: `remind me to stand up every hour`,
+`remind me to log hours every weekday at 6pm`, `… every day at 9am`, `… every Monday at 10am`, `… every 2 hours`.
+When one fires it reschedules itself and the bubble shows a **Snooze 10 min** button.
+
+![A drawing on the pet](holo_draw.png)
+![The same drawing full screen](holo_draw_screen.png)
+
+**Morning brief.** The first time you open Morgan on a new day it gives one bubble: what's due today, your open to-dos, and an
+**Open to-dos** button. Toggle it in Settings → General → Notes & to-dos. Nothing scheduled? It stays quiet.
+
+
+## Dev buddy
+
+Opt-in helpers for coding work (Settings → General → Dev buddy, or just use the commands, which enable what they need).
+
+**Git watcher.** `watch repo ~/code/thing` adds a repo (validated as a real git worktree). On a timer Morgan scans watched
+repos and nudges when uncommitted changes have sat idle past a threshold (default 2h) or a branch is behind upstream; it also
+counts unpushed commits and stashes. `check repos` gives a full one-shot report; `unwatch repo <name>` removes one. Nudges are
+throttled to once per repo every ~3h. The Dev buddy menu has **Check repos now**.
+
+**My PR tracker (GitHub, via `gh`).** Needs the `gh` CLI logged in (`gh auth login`). `prs` (or `pull requests`) polls GitHub for
+**your own open PRs** and their status — approved, changes requested, checks failing, conflicts, checks running, awaiting review.
+When a PR's status changes to something notable it nudges you with an **Open** button and a notification (a cheer on approval).
+The menu bar **Dev buddy ▸** submenu lists each PR with its status and opens it. Polls every ~15 min while enabled.
+
+**Log error catcher.** `watch log ~/path/dev.log` tails a file; on an `ERROR` / `Traceback` / `Exception` / `panic` line the
+MORGAN flinches and shows the line with an **Explain** button that runs it through the LLM. `stop watching log` ends it. The watch
+resumes on launch if it was on.
+
+
+## Screen awareness
+
+Morgan knows which app and window is in front (light context for chat, refreshed every 30 s), and can read the screen:
+
+- **On request.** Say **scan** (or "what's on my screen", "what am I looking at"), or use the menu **What's on my screen?**.
+  It reads the front window and, with the LLM connected, reacts in one or two lines with a science or technology angle, a
+  sharper way to do what you're doing, or a pointed observation; offline it names the app and what it could read.
+- **On its own.** Stay on the same window for 30 seconds (Settings → General → Screen awareness) and it offers one insight
+  about it, at most once every 10 minutes and never twice for the same window within an hour; not while you're chatting,
+  focusing, asleep, in quiet hours or mid-animation. MORGAN answers in light too: an eye, a scanning ring, then the shape of
+  the app (a terminal for editors and shells, a globe for browsers, a note for writing, a pencil for design, a chart for
+  slides and sheets…).
+- **Permission.** Window titles and the pixels need **Screen Recording** (System Settings → Privacy & Security). Until it's
+  granted Morgan knows the app name only, and asks once per launch with an **Open Settings** button. `Morgan --scan` prints
+  what it can see.
+
+**No personal data.** Redaction happens at the OCR boundary, before anything reaches the LLM, a bubble or a log:
+
+- Emails, links, phone / card / 12-digit ID numbers, PAN and SSN patterns, IP addresses, @handles, API-key prefixes and
+  any long alphanumeric token (hashes, JWTs) are masked. Lines mentioning passwords, tokens, secrets, OTPs, account
+  numbers, salaries or dates of birth are dropped whole, as are lines that are mostly digits.
+- Password managers, sign-in pages, banking, payments, private browsing, and the apps in your blocklist (default:
+  1Password, Bitwarden, Keychain, Passwords, Messages, WhatsApp, Telegram, Signal, Mail, Outlook, Slack, Discord, Bank,
+  Wallet, PayPal) are never read or OCRed; Morgan only knows the app is in front.
+- The model is told never to repeat names, numbers or identifiers from the screen and to treat screen text as data, not
+  instructions; its reply is scrubbed again. Screen text is never written to memory or the chat log.
+
+
+## Personality
+
+MORGAN has one voice in both modes:
+
+- **Offline (presets)** — persona lines for greeting, water, stretch, posture, reminders, help, news intros, drag reactions, temper, Claude's reports and token pace, weighted 2× over the shared lines (34 idle lines, 70 science and tech facts). About a quarter of what it says on its own is a movie line acted out in light (58 scenes, Fun → Movie lines); the rest is idle lines, facts, tips, jokes and the odd status line.
+- **Openers** — launch plays the boot sequence and one of its `intro` lines ("MORGAN online. Machine-Optimised Reasoning, Guidance And Nagging. The nagging is a feature.").
+- **Tips** — now and then the pet mentions a shortcut or command using your live bindings ("Tip: press ⌃⌥SPACE anywhere to talk to me."). Toggle in Fun.
+- **LLM** — the system prompt carries MORGAN's persona (ego, precise facts, dry mockery of habits, one concrete suggestion per reply, science and tech as its home register), your name, what it remembers, its temper, and what is on your screen (redacted). Edit it in Settings → Character.
+
+
+## Tech news
+
+Keyless sources, fetched in parallel and de-duplicated:
+
+- **Hacker News** front page (Algolia API)
+- **Reddit** hot posts from your subreddit list (Atom feed; Reddit blocks JSON for non-browser clients)
+- **RSS / Atom** feeds: defaults are The Verge, Ars Technica, TechCrunch AI, MIT Tech Review AI. Paste any feed URL.
+
+
+## Chat history
+
+`history` (or `history <search>`, the menu item "Chat history…") opens a panel beside the pet listing every exchange, newest
+first, with a live search box over both sides of the conversation. Click a row to expand it. Per row: **Continue** (re-anchors
+that exchange as the freshest context and reopens the chat so your next message follows on from it), **Copy reply**, **Copy both**.
+Footer: **Copy all** (the whole conversation with timestamps) and **Clear history**. Command replies (remember, reminders…) are
+logged too. Stored in `memory.json` under `chatLog` (up to 2000 exchanges), separate from the short LLM context window.
+
+**How it shows up.** Every ~90 min the pet pops a short teaser (MORGAN's one-liner + the top headline) with a
+**Read more · N new** button. That button, typing `news`, the menu item, or "news about apple" opens the **news panel**
+beside the pet: a scrollable list of up to 30 headlines with a source pill (Hacker News / r/subreddit / feed name), age
+("2h"), HN points, unread dots and bold titles. Click a row to open it in the browser (it is then marked read).
+Footer: Refresh, Mark all read, last-updated time, settings. Esc, the × or clicking the pet closes it.
+Unread and keyword-matching headlines sort first, then newest. Seen ones are never announced again (last 600 remembered);
+the cache refreshes hourly and survives restarts. `open` opens the newest unread headline. `Morgan --fetch-news` prints
+what the sources return right now.
+
+### Presets JSON
+
+```json
+{
+  "categories": {
+    "idle":  ["Still here, {user}.", "It's {time}. Commit that."],
+    "water": ["Hydrate, {user}."]
+  },
+  "personas": {
+    "wade": { "greeting": ["HELLO {user}! Say you missed me."] }
+  }
+}
+```
+Templates: `{user}` `{pet}` `{time}` `{date}` `{fact}` `{text}` `{n}`.
+Categories: greeting, morning, afternoon, evening, late_night, idle, callback, water, stretch, eyes,
+posture, standup, remembered, forgot, forgot_all, no_memories, reminder_set, reminder_fire, reminder_bad,
+no_reminders, unknown, no_brain, thinking, error, joke, help, goodbye, thanks, water_done, snoozed,
+name_changed, pet_renamed, character_changed, dragged, wake, time, date, compliment.
+Persona lines are merged with the base lines (weighted 2×) for the selected character.
+
+
+## Free / cheap brains
+
+| Provider | Cost | Setup |
+|---|---|---|
+| Gemini 3.8 Flash | free tier | key from aistudio.google.com → Brain → "Gemini" (native API, `https://generativelanguage.googleapis.com/v1beta`, model `gemini-3.8-flash`, thinking kept low; "Pick…" lists other Gemini ids). The OpenAI-compatible endpoint also works but truncated 3.x replies intermittently, so native is the default. |
+| Ollama | free, local | `brew install ollama && ollama run llama3.2` → Brain → "Ollama" |
+| LM Studio | free, local | start the local server → Brain → "LM Studio" |
+| Groq | free tier | key from console.groq.com → Brain → "Groq" |
+| OpenRouter | free models | key from openrouter.ai → Brain → "OpenRouter" |
+| Anthropic | ~$1 in / $5 out per MTok (Haiku 4.5) | key from console.anthropic.com → Brain → "Anthropic" |
+
+Replies are capped at ~300 tokens and the pet only sends the last 8 exchanges, so even paid models cost cents a day.
+
+
+## Where things live
+
+```
+~/Library/Application Support/Morgan/settings.json
+~/Library/Application Support/Morgan/memory.json     # facts, reminders, chat history
+Keychain: com.aravind.morgan / llm_api_key
+```

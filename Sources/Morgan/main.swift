@@ -87,6 +87,12 @@ if let i = args.firstIndex(of: "--render-journey"), i + 2 < args.count {
     print("journey preview written")
     exit(0)
 }
+if let i = args.firstIndex(of: "--render-banner"), i + 1 < args.count {
+    // Docs: --render-banner docs/morgan.gif (a seamless turn) or .png (one still)
+    MainActor.assumeIsolated { HoloPreview.renderBanner(to: args[i + 1]) }
+    print("banner written")
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-holo"), i + 2 < args.count {
     // Debug: --render-holo <trick id|states> <out.png>
     MainActor.assumeIsolated { HoloPreview.render(args[i + 1], to: args[i + 2]) }

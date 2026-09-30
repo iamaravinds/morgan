@@ -30,6 +30,38 @@ enum HoloPreview {
         }
     }
 
+    /// One turn of the resting sphere for the README: `.gif` for a seamless 60-frame loop, `.png` for one still.
+    @MainActor static func renderBanner(to path: String, size: CGSize = CGSize(width: 1200, height: 675), frames n: Int = 60) {
+        let colors = HoloColors(hex: Characters.morgan.hexPalette())
+        let R = Double(size.height) * 0.30, px = R / 30
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.47)
+        func frame(_ yaw: Double) -> HoloFrame {
+            var f = staticFrame(center: center, R: R, px: px, count: 236, yaw: yaw)
+            f.floor = (center: CGPoint(x: center.x, y: center.y + R * 1.55), rx: R * 0.95, ry: R * 0.2, alpha: 0.3)
+            return f
+        }
+        func image(_ yaw: Double) -> CGImage? {
+            guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: HologramRenderer.space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.translateBy(x: 0, y: size.height); ctx.scaleBy(x: 1, y: -1)              // draw top-left down, like the views
+            ctx.setFillColor(HologramRenderer.color((0.043, 0.063, 0.125), 1)); ctx.fill(CGRect(origin: .zero, size: size))
+            HologramRenderer.draw(frame(yaw), colors: colors, in: ctx)
+            return ctx.makeImage()
+        }
+        let url = URL(fileURLWithPath: path)
+        if path.lowercased().hasSuffix(".gif") {
+            guard let dest = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, n, nil) else { return }
+            CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+            for k in 0..<n {
+                guard let img = image(Double(k) / Double(n) * 2 * .pi + 0.6) else { continue }
+                CGImageDestinationAddImage(dest, img, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.06]] as CFDictionary)
+            }
+            CGImageDestinationFinalize(dest)
+        } else if let img = image(0.6), let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, img, nil); CGImageDestinationFinalize(dest)
+        }
+    }
+
     // MARK: documentation sheets
 
     /// `id` is a trick id, or "states" for idle / talking / thinking / asleep / happy plus a row of say-glyphs.
