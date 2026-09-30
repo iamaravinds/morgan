@@ -14,4 +14,5 @@ else
   echo "🔔 add $PWD/scripts to your PATH for morgan-notify (or: sudo ln -sf $PWD/scripts/morgan-notify /usr/local/bin/)"
 fi
 echo "ℹ️  Optional: scripts/install-claude-hooks.sh to have Morgan watch your Claude Code sessions."
+echo "ℹ️  Optional: claude mcp add --scope user morgan -- $PWD/scripts/morgan-mcp   (lets Claude hand Morgan to-dos, reminders, notes…)"
 echo "📦 Installed to /Applications/Morgan.app"

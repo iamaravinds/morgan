@@ -76,7 +76,6 @@ private struct GeneralTab: View {
                 Toggle("Enable shortcuts", isOn: $settings.data.hotkeysEnabled)
                 shortcutRow("Focus chat", $settings.data.hotkeyChat)
                 shortcutRow("Do a trick", $settings.data.hotkeyTrick)
-                shortcutRow("Next hero", $settings.data.hotkeyHero)
                 shortcutRow("Go home / back", $settings.data.hotkeyHome)
                 shortcutRow("Focus / stop", $settings.data.hotkeyFocus)
                 shortcutRow("Clipboard brain", $settings.data.hotkeyClipboard)
@@ -122,7 +121,35 @@ private struct GeneralTab: View {
                 Toggle("  · when one finishes", isOn: $settings.data.claudeNotifyDone).disabled(!settings.data.claudeWatchEnabled)
                 Toggle("  · when one is waiting / asking", isOn: $settings.data.claudeNotifyWaiting).disabled(!settings.data.claudeWatchEnabled)
                 Stepper("  · nag again after \(settings.data.claudeNagMinutes) min waiting", value: $settings.data.claudeNagMinutes, in: 1...60).disabled(!settings.data.claudeWatchEnabled)
+                Text("Ask Claude from Morgan: say “ask claude …” or “claude, …”. Runs `claude -p` in the folder Morgan last saw a session in.").font(.caption).foregroundStyle(.secondary)
+                TextField("claude command (blank = find it: ~/.local/bin, Homebrew, PATH)", text: $settings.data.claudeCLIPath)
+                TextField("Project folder Claude answers from (blank = last seen)", text: $settings.data.claudeAskFolder)
+                Toggle("Continue that folder's latest conversation (Claude keeps its context)", isOn: $settings.data.claudeAskContinue)
+                TextField("Tools Claude may use while answering", text: $settings.data.claudeAskTools)
                 Text("Run scripts/install-claude-hooks.sh once to wire Claude's hooks. Say “claude sessions” for the dashboard. Morgan tells you what a session is asking and jumps you to its terminal.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Screen awareness") {
+                Toggle("Know which app and window is in front (context for chat)", isOn: $settings.data.screenAwareEnabled)
+                Toggle("Read the text on screen when scanning (needs Screen Recording)", isOn: $settings.data.screenOCR).disabled(!settings.data.screenAwareEnabled)
+                Toggle("Offer an insight after staying on one screen", isOn: $settings.data.screenChatter).disabled(!settings.data.screenAwareEnabled)
+                HStack {
+                    Text("After")
+                    TextField("", value: $settings.data.screenDwellSeconds, format: .number).frame(width: 50)
+                    Text("seconds · at most every")
+                    TextField("", value: $settings.data.screenInsightMinutes, format: .number).frame(width: 50)
+                    Text("minutes")
+                }.disabled(!settings.data.screenChatter)
+                TextField("Never read these apps or windows (comma separated)", text: $settings.data.screenBlockedApps)
+                Text("Before anything leaves the screen, emails, phone / card / ID numbers, keys, links and @handles are masked and lines mentioning passwords, tokens or account numbers are dropped. Sign-in, banking, payment and private-browsing windows are skipped entirely. Nothing read is stored.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(ScreenContext.hasCapturePermission() ? "Screen Recording: allowed" : "Screen Recording: not allowed yet (app and window names only)").font(.caption)
+                    Spacer()
+                    Button("Open Privacy settings") {
+                        ScreenContext.requestCapturePermission()
+                        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(u) }
+                    }
+                }
             }
             Section("Window") {
                 Toggle("Stay visible over fullscreen apps", isOn: $settings.data.overFullscreen)
@@ -169,28 +196,16 @@ private struct CharacterTab: View {
 
     var body: some View {
         Form {
-            Section("Pick a hero") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
-                    ForEach(Characters.all) { c in
-                        CharacterCard(character: c, selected: c.id == settings.data.characterID) {
-                            settings.data.characterID = c.id
-                            settings.data.primaryColor = nil
-                            settings.data.secondaryColor = nil
-                            settings.data.accentColor = nil
-                        }
-                    }
-                }
-            }
             Section("Colours") {
-                ColorPicker("Primary (suit)", selection: colorBinding(\.primaryColor, "p"), supportsOpacity: false)
-                ColorPicker("Secondary (gloves / boots)", selection: colorBinding(\.secondaryColor, "s"), supportsOpacity: false)
-                ColorPicker("Accent (emblem / belt)", selection: colorBinding(\.accentColor, "a"), supportsOpacity: false)
+                ColorPicker("Dots", selection: colorBinding(\.primaryColor, "p"), supportsOpacity: false)
+                ColorPicker("Links & far side", selection: colorBinding(\.secondaryColor, "s"), supportsOpacity: false)
+                ColorPicker("Core & near dots", selection: colorBinding(\.accentColor, "a"), supportsOpacity: false)
+                Toggle("Colour follows its mood (blue at rest; mint, gold, violet, amber, rose… as it feels)", isOn: $settings.data.holoMoodColours)
+                Toggle("Full-screen light (water & stretch nags, Claude's drawings, the trip to the notch)", isOn: $settings.data.fullScreenEffects)
                 HStack {
                     Button("Reset colours") { settings.data.primaryColor = nil; settings.data.secondaryColor = nil; settings.data.accentColor = nil }
                     Spacer()
-                    SpriteView(frame: SpriteBuilder.frame(.idle, for: settings.character),
-                               palette: settings.character.colors(primary: settings.data.primaryColor, secondary: settings.data.secondaryColor, accent: settings.data.accentColor),
-                               pixel: 0.6, smooth: settings.data.smoothPixels, showShadow: false)
+                    HologramPreview(palette: settings.character.colors(primary: settings.data.primaryColor, secondary: settings.data.secondaryColor, accent: settings.data.accentColor), size: CGSize(width: 90, height: 100))
                 }
             }
             Section("Size & look") {
@@ -199,7 +214,6 @@ private struct CharacterTab: View {
                     Slider(value: $settings.data.scale, in: 2...8, step: 0.5)
                     Text("Large")
                 }
-                Toggle("Smooth edges (rounds the pixel staircase; off = crisp retro pixels)", isOn: $settings.data.smoothPixels)
             }
             Section("Personality (used by the LLM brain)") {
                 TextEditor(text: $settings.data.customPersonality)
@@ -224,28 +238,6 @@ private struct CharacterTab: View {
             },
             set: { c in settings.data[keyPath: key] = NSColor(c).hexString }
         )
-    }
-}
-
-private struct CharacterCard: View {
-    let character: PetCharacter
-    let selected: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        let fill: Color = selected ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.04)
-        let stroke: Color = selected ? Color.accentColor : Color.clear
-        VStack(spacing: 4) {
-            SpriteView(frame: SpriteBuilder.frame(selected ? .wave0 : .idle, for: character), palette: character.colors(), pixel: 0.75, smooth: true, showShadow: false)
-            Text(character.name).font(.headline)
-            Text(character.tagline).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(fill))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(stroke, lineWidth: 2))
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
     }
 }
 
@@ -570,10 +562,18 @@ private struct FunTab: View {
                     Text("\(Int(settings.data.trickGain * 100))%").frame(width: 40)
                     Button("Test") { SFX.shared.play("blast", volume: settings.data.trickGain) }
                 }.disabled(!settings.data.trickSounds)
-                let mine = Tricks.special.filter { $0.characterID == settings.data.characterID }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
-                    ForEach(mine + Tricks.generic + Tricks.reminderTricks) { t in
-                        Button(t.name) { brain.playTrick(id: t.id) }.font(.caption)
+                Group {
+                    Text("Set pieces").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
+                        ForEach(HoloTricks.all) { t in Button(t.name) { brain.playTrick(id: t.id) }.font(.caption) }
+                    }
+                    Text("Movie lines (also: say “quote”)").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
+                        ForEach(HoloQuotes.all) { t in Button(t.name) { brain.playTrick(id: t.id) }.font(.caption) }
+                    }
+                    Text("Reactions (what it does while it speaks)").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 6) {
+                        ForEach(HoloActions.demo) { t in Button(t.name) { brain.playTrick(id: t.id) }.font(.caption) }
                     }
                 }
                 Text("Double-click the pet for a random trick. Say \"do a trick\", \"shield\", \"web\", \"blast\", \"smash\", \"dance\"…").font(.caption).foregroundStyle(.secondary)
@@ -591,7 +591,7 @@ private struct FunTab: View {
                     Spacer()
                     Button("Say one now") { brain.sayQuote() }
                 }.disabled(!settings.data.quotesEnabled)
-                Text("Stark 74 · Rogers 49 · Parker 48 · Logan 28 verified film lines (presets → personas → quotes). About two thirds of idle chatter comes from them; the rest is memories, tips, jokes. Say \"quote\" to hear one now.").font(.caption).foregroundStyle(.secondary)
+                Text("58 movie lines, acted out in light (presets → personas → morgan, plus HoloQuotes.swift)").font(.caption).foregroundStyle(.secondary)
             }
             Section("Tech news") {
                 Toggle("Occasionally tell me tech / AI news", isOn: $settings.data.newsEnabled)

@@ -3,7 +3,7 @@ import AVFoundation
 /// Procedurally synthesised sound effects for tricks (no audio files needed).
 final class SFX {
     static let shared = SFX()
-    static let names = ["charge", "blast", "thruster", "whoosh", "clang", "thwip", "splat", "snikt", "thud", "boing", "pop", "jingle", "glug", "spark", "beep", "catch", "chomp", "sniff", "exhale", "growl", "gasp", "whistle", "snore", "slurp", "shatter", "hiss"]
+    static let names = ["charge", "blast", "thruster", "whoosh", "clang", "thwip", "splat", "snikt", "thud", "boing", "pop", "jingle", "glug", "spark", "beep", "catch", "chomp", "sniff", "exhale", "growl", "gasp", "whistle", "snore", "slurp", "shatter", "hiss", "thunder"]
 
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -248,6 +248,16 @@ final class SFX {
                 let x = rng.next()
                 let hp = x - self.lowpass(x, 0.6, &lp)
                 return hp * Float(min(1, t / 0.06)) * Float(exp(-t * 3.2)) * 0.7
+            }
+        case "thunder":  // lightning strike: a white snap, then a rolling low rumble that decays over a second
+            return render(1.2) { t, ph, rng, lp in
+                let x = rng.next()
+                let crack = x * Float(exp(-t * 55)) * 1.5
+                let env = Float(min(1, t / 0.05)) * Float(exp(-t * 2.4))
+                let rumble = self.lowpass(x, 0.05 + 0.03 * Float(sin(t * 7)), &lp) * env * 2.4
+                let p = self.adv(&ph, 46 + 16 * exp(-t * 3))
+                let sub = Float(sin(p)) * env * 0.45
+                return crack + rumble + sub
             }
         case "pop":
             return render(0.1) { t, ph, _, _ in

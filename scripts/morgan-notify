@@ -1,5 +1,5 @@
 #!/bin/bash
-# morgan-notify — run a command, then let Morgan report how it went (bubble + hero line + macOS notification).
+# morgan-notify — run a command, then let Morgan report how it went (bubble + a line in MORGAN's voice + macOS notification).
 #
 #   morgan-notify swift build                # wraps any command; exit code is passed through
 #   morgan-notify -t "tests" npm test        # custom title

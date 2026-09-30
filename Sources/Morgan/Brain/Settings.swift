@@ -5,14 +5,15 @@ struct SettingsData: Codable {
     // Identity
     var petName = "Morgan"
     var userName = ""                 // empty -> character's default ("Boss", "Bub", ...)
-    var characterID = "stark"
+    var characterID = "morgan"
+    /// Heroes kept in the code but off the menus, the cycle and "switch to" (edit here in settings.json to bring one back).
+    var fullScreenEffects = true      // MORGAN may take the whole screen (water/stretch nags, drawings, the trip home)
     var customPersonality = ""        // empty -> character default
     var aboutYou = ""                 // free text bio for the LLM
     var primaryColor: String? = nil   // hex overrides (nil = character default)
     var secondaryColor: String? = nil
     var accentColor: String? = nil
     var scale: Double = 4             // coarse pixel size in points (sprite = 20×scale wide)
-    var smoothPixels = true           // Scale2x edge rounding
 
     // Behaviour
     var greetOnLaunch = true
@@ -67,7 +68,6 @@ struct SettingsData: Codable {
     var hotkeysEnabled = true
     var hotkeyChat = "ctrl+alt+space"
     var hotkeyTrick = "ctrl+alt+t"
-    var hotkeyHero = "ctrl+alt+h"
     var hotkeyHome = "ctrl+alt+g"     // go home / come back
     var hotkeyFocus = "ctrl+alt+f"    // start / stop a focus block
     var hotkeyClipboard = "ctrl+alt+c" // run the clipboard through the brain
@@ -96,11 +96,19 @@ struct SettingsData: Codable {
     var claudeNotifyWaiting = true    // Claude is asking / needs input
     var claudeNotifyDone = true       // a session finished a turn
     var claudeNagMinutes = 5          // escalate if a session waits on you this long
+    var claudeCLIPath = ""            // Morgan asks Claude through this `claude` binary (blank = find it)
+    var claudeAskFolder = ""          // the project Claude answers from (blank = where Morgan last saw a session)
+    var claudeAskContinue = true      // continue that folder's latest conversation, so Claude has context
+    var claudeAskTools = "Read,Grep,Glob"   // what Claude may do while answering (read-only by default)
 
     // Screen awareness (Morgan reads the screen it's sitting on)
     var screenAwareEnabled = true     // keep a light read of the front app/window for context
     var screenOCR = true              // when scanning, also OCR the region behind the pet (needs Screen Recording)
-    var screenChatter = false         // occasional unprompted remark about what you're doing
+    var screenChatter = true          // after a while on one screen, one insight about it
+    var holoMoodColours = true        // MORGAN's light shifts colour with its mood (blue at rest)
+    var screenDwellSeconds = 30       // how long the same window must stay in front first
+    var screenInsightMinutes = 10     // at most one insight this often
+    var screenBlockedApps = "1Password, Bitwarden, Keychain, Passwords, Messages, WhatsApp, Telegram, Signal, Mail, Outlook, Slack, Discord, Bank, Wallet, PayPal"
     var atHome = false                // pet is parked in the notch (hidden) until brought back
 
     var tipsEnabled = true            // occasional shortcut / command tips
@@ -144,6 +152,7 @@ final class Settings: ObservableObject {
 
     private init() {
         data = Settings.load()
+
     }
 
     /// Tolerant load: merges saved keys over defaults so new fields never break old files.
@@ -156,7 +165,8 @@ final class Settings: ObservableObject {
         else { return defaults }
         for (k, v) in saved { merged[k] = v }
         guard let m = try? JSONSerialization.data(withJSONObject: merged),
-              let s = try? JSONDecoder().decode(SettingsData.self, from: m) else { return defaults }
+              var s = try? JSONDecoder().decode(SettingsData.self, from: m) else { return defaults }
+        if s.characterID == "mist" { s.characterID = "morgan" }                                  // 2026-09-25: MIST became MORGAN
         return s
     }
 
@@ -166,7 +176,7 @@ final class Settings: ObservableObject {
         if let d = try? enc.encode(data) { try? d.write(to: Settings.file, options: .atomic) }
     }
 
-    var character: PetCharacter { Characters.get(data.characterID) }
+    var character: PetCharacter { Characters.morgan }
     var userName: String { data.userName.isEmpty ? character.callsYou : data.userName }
     var petName: String { data.petName.isEmpty ? "Morgan" : data.petName }
 
@@ -175,6 +185,10 @@ final class Settings: ObservableObject {
     }
     var newsRSSList: [String] {
         data.newsRSS.split(whereSeparator: { $0 == "\n" || $0 == "," }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("http") }
+    }
+
+    var screenBlockedList: [String] {
+        data.screenBlockedApps.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
     }
 
     var isQuietHours: Bool {

@@ -107,15 +107,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(ClosureMenuItem("Bring \(pet) back to corner") { [weak self] in self?.app.pet.resetPosition() })
         menu.addItem(.separator())
-        let chars = NSMenu()
-        for c in Characters.all {
-            let it = ClosureMenuItem("\(c.name) — \(c.tagline)") { brain?.switchCharacter(c) }
-            it.state = c.id == app.settings.data.characterID ? .on : .off
-            chars.addItem(it)
-        }
-        let ci = NSMenuItem(title: "Character", action: nil, keyEquivalent: "")
-        ci.submenu = chars
-        menu.addItem(ci)
         let mute = ClosureMenuItem("Trick sounds") { [weak self] in self?.app.settings.data.trickSounds.toggle() }
         mute.state = app.settings.data.trickSounds ? .on : .off
         menu.addItem(mute)

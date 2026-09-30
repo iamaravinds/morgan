@@ -1,14 +1,23 @@
 import SwiftUI
 import Combine
 
-/// Drives the sprite animation at 8 fps. Idle: small 20×25 grid. Tricks: expands to the 44×36 canvas.
+/// Drives MORGAN's state at 8 fps (the hologram itself runs at display rate in HologramCanvas): the idle view or the
+/// expanded scene canvas, speech, sleep, dragging, and the scene keyframes whose captions and sounds go to the brain.
 @MainActor
 final class PetViewModel: ObservableObject {
-    @Published var frame: SpriteFrame
     @Published var palette: [Character: Color]
     @Published var scale: CGFloat
-    @Published var smooth: Bool
     @Published private(set) var expanded = false
+    /// MORGAN's particle system.
+    let holo = HologramModel()
+    private(set) var holoTrick: HoloTrick?
+    private var holoTrickStart: TimeInterval = 0
+    private var holoBeatFired = -1
+    /// The bubble is waiting on the LLM: the hologram shows its spinner ring.
+    var holoThinking = false { didSet { holo.thinking = holoThinking } }
+    var hovered = false { didSet { holo.hovered = hovered } }
+    /// The chat box is open: the hologram listens.
+    var holoListening = false { didSet { holo.setListening(holoListening) } }
 
     private(set) var character: PetCharacter
     var talkingUntil: Date?
@@ -17,30 +26,20 @@ final class PetViewModel: ObservableObject {
     var held = false { didSet { if held { cancelTrick() } } }
     var sleeping = false
 
-    /// Fired at the first tick of each trick step (captions / sounds) and when a trick ends.
+    /// Fired at the first tick of each scene beat (captions / sounds) and when a scene ends.
     var onTrickStep: ((TrickStep) -> Void)?
     var onTrickEnd: (() -> Void)?
     var onTrickCancel: (() -> Void)?
 
-    private var tick = 0
-    private var blinkUntil = -1
-    private var nextBlinkTick = 24
-    private var glanceUntil = -1
-    private var glanceDir: Pose = .lookLeft
-    private var nextGlanceTick = 80
     private var timer: Timer?
-    private var trick: Trick?
-    private var trickStart = 0
 
-    init(character: PetCharacter, scale: CGFloat, smooth: Bool, primary: String?, secondary: String?, accent: String?) {
+    init(character: PetCharacter, scale: CGFloat, primary: String?, secondary: String?, accent: String?) {
         self.character = character
         self.scale = scale
-        self.smooth = smooth
         self.palette = character.colors(primary: primary, secondary: secondary, accent: accent)
-        self.frame = PetViewModel.small(SpriteBuilder.sprite(.idle, for: character), dy: 0)
     }
 
-    var isPlayingTrick: Bool { trick != nil }
+    var isPlayingTrick: Bool { holoTrick != nil }
 
     /// Size of the hosting view for the current mode.
     var viewSize: CGSize {
@@ -52,6 +51,8 @@ final class PetViewModel: ObservableObject {
     var topInset: CGFloat { expanded ? CGFloat(SpriteConst.spriteY) * scale : 0 }
     /// Horizontal shift of the view origin between idle and expanded modes.
     var expandShift: CGFloat { CGFloat(SpriteConst.spriteX) * scale }
+    /// Size of one fine pixel in points.
+    var pixel: CGFloat { scale / CGFloat(SpriteConst.f) }
 
     func apply(character: PetCharacter, scale: CGFloat, primary: String?, secondary: String?, accent: String?) {
         self.character = character
@@ -66,103 +67,61 @@ final class PetViewModel: ObservableObject {
             Task { @MainActor in self?.step() }
         }
     }
-
     func stop() { timer?.invalidate(); timer = nil }
 
     func talk(for seconds: TimeInterval) { talkingUntil = Date().addingTimeInterval(seconds) }
     func wave(for seconds: TimeInterval = 1.6) { wavingUntil = Date().addingTimeInterval(seconds) }
     func happy(for seconds: TimeInterval = 1.2) { happyUntil = Date().addingTimeInterval(seconds) }
 
-    private var trickProgress = 0.0
-    private var lastStepStart = -1
-
-    func play(_ t: Trick) {
-        guard !held else { return }
-        trick = t
-        trickStart = tick + 1
-        trickProgress = 0
-        lastStepStart = -1
-        wavingUntil = nil; happyUntil = nil; talkingUntil = nil
-        if !expanded { expanded = true }
-    }
-
     func cancelTrick() {
-        guard trick != nil else { return }
-        trick = nil
+        guard holoTrick != nil else { return }
+        holoTrick = nil; holo.cancelTrick()
         if expanded { expanded = false }
         step()
         onTrickCancel?()
         onTrickEnd?()
     }
 
-    /// Idle frame: the 40×48 sprite in a 40×50 grid (2 fine rows of bob room). `dy` is coarse (0/1).
-    private static func small(_ sprite: Grid, dy: Int) -> SpriteFrame {
-        let f = SpriteConst.f
-        var g = SpriteBuilder.empty(width: SpriteConst.fineWidth, height: SpriteConst.fineHeight + f)
-        for (r, row) in sprite.enumerated() { for (c, ch) in row.enumerated() where ch != "." { g[r + dy * f][c] = ch } }
-        return SpriteFrame(grid: g, shadowRow: SpriteConst.fineHeight + f, shadowCol: SpriteConst.fineWidth / 2)
+    func play(holo t: HoloTrick) {
+        guard !held else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        if t.kind == .action, let cur = holoTrick {
+            if cur.kind != .action { return }                                  // a reaction never interrupts a set piece
+            if now - holoTrickStart < 0.5 { return }                           // the same event announced twice
+        }
+        holoTrick = t; holoTrickStart = now; holoBeatFired = -1
+        holo.startTrick(t, at: now)
+        if t.kind != .action { wavingUntil = nil; happyUntil = nil; talkingUntil = nil }
+        if !expanded { expanded = true }
     }
 
-    /// Size of one fine pixel in points.
-    var pixel: CGFloat { scale / CGFloat(SpriteConst.f) }
-
+    /// 8 fps bookkeeping: mirror the pet's state into the model and fire beat captions / sounds.
     func step() {
-        tick += 1
         let now = Date()
-
-        if let t = trick {
-            guard tick >= trickStart else { return }
-            trickProgress += 1.0 / max(1.0, Settings.shared.data.trickSlow)   // time-stretch: hold each trick tick longer
-            let local = Int(trickProgress)
-            if let (s, first) = t.step(at: local) {
-                if first, local != lastStepStart { lastStepStart = local; onTrickStep?(s) }   // fire a step's hooks once
-                if let f = t.frame(at: local, for: character), f != frame { frame = f }
-                return
-            } else {
-                trick = nil
-                expanded = false
-                onTrickEnd?()
+        holo.sleeping = sleeping; holo.held = held
+        holo.talking = (talkingUntil ?? .distantPast) > now
+        holo.happy = (happyUntil ?? .distantPast) > now || (wavingUntil ?? .distantPast) > now
+        if holo.lowPower != sleeping { holo.lowPower = sleeping }
+        guard let t = holoTrick else { return }
+        if let b = t.beat(at: now.timeIntervalSinceReferenceDate - holoTrickStart) {
+            if b.index != holoBeatFired {
+                holoBeatFired = b.index
+                let beat = t.beats[b.index]
+                // ticks carry the caption's lifetime: the beat plus a moment, so it can actually be read
+                if beat.caption != nil || beat.sound != nil { onTrickStep?(TrickStep(ticks: Int((beat.duration + 2.5) * 8), caption: beat.caption, sound: beat.sound)) }
             }
+        } else {
+            holoTrick = nil; holo.finishTrick()
+            if expanded { expanded = false }
+            onTrickEnd?()
         }
-
-        // no idle bobbing: characters stand still, blink now and then, and occasionally glance sideways
-        if tick >= nextBlinkTick {
-            blinkUntil = tick + 1
-            nextBlinkTick = tick + Int.random(in: 24...64)
-        }
-        if tick >= nextGlanceTick {
-            glanceUntil = tick + Int.random(in: 6...12)
-            glanceDir = Bool.random() ? .lookLeft : .lookRight
-            nextGlanceTick = tick + Int.random(in: 64...200)
-        }
-        let blinking = tick <= blinkUntil && character.blinkFill != nil
-        let glancing = tick <= glanceUntil && character.blinkFill != nil
-
-        var pose: Pose = .idle
-        if held {
-            pose = .held
-        } else if sleeping {
-            pose = .sleep
-        } else if let w = wavingUntil, w > now {
-            pose = (tick % 4 < 2) ? .wave0 : .wave1
-        } else if let h = happyUntil, h > now {
-            pose = .happy
-        } else if let t = talkingUntil, t > now {
-            pose = (tick % 2 == 0) ? .talkOpen : .talkClosed
-        } else if blinking {
-            pose = .blink
-        } else if glancing {
-            pose = glanceDir
-        }
-        let f = PetViewModel.small(SpriteBuilder.sprite(pose, for: character), dy: 0)
-        if f != frame { frame = f }
     }
 }
 
 struct SpriteContainerView: View {
     @ObservedObject var vm: PetViewModel
     var body: some View {
-        SpriteView(frame: vm.frame, palette: vm.palette, pixel: vm.pixel, smooth: vm.smooth)
+        HologramCanvas(model: vm.holo, geometry: HoloGeometry.pet(expanded: vm.expanded, px: vm.pixel), colors: HoloColors(palette: vm.palette))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }

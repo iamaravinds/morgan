@@ -112,6 +112,7 @@ extension Brain {
             Notifier.shared.post(title: settings.petName, body: "Break's over. Ready for another \(n)?")
         } else {
             memory.logFocus(minutes: f.minutes)
+            coolTemper(0.3)
             let today = memory.focusSessionsToday, streak = memory.focusStreakDays
             let vars = ["n": "\(f.minutes)", "minutes": plural(f.minutes), "today": "\(today)", "streak": "\(streak)", "label": f.label.isEmpty ? "the task" : f.label]
             playTrick(nil, hideBubble: false)                                                   // the reward: a hero special
@@ -141,6 +142,7 @@ extension Brain {
     func notify(status: String, text: String) {
         let ok = status.lowercased() != "fail"
         pet?.vm.cancelTrick()
+        if !ok { raiseTemper(0.2, reason: "fail") }
         if ok { pet?.vm.happy(for: 2) } else { playTrick(id: "peek", hideBubble: false) }
         let body = line(ok ? "notify_ok" : "notify_fail", vars: ["text": text]) ?? (ok ? "✅ \(text)" : "❌ \(text)")
         say(body, wave: ok, sound: ok ? "jingle" : "thud", duration: max(12, min(40, 4 + Double(text.count) / 8)))

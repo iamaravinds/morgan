@@ -7,8 +7,9 @@ struct ScreenSnapshot {
     var app: String = "the desktop"
     var bundleID: String = ""
     var windowTitle: String = ""
-    var text: [String] = []          // OCR lines from the region behind the pet (may be empty)
+    var text: [String] = []          // OCR lines, already redacted (may be empty)
     var ocrAllowed: Bool = true      // false = Screen Recording permission not granted
+    var sensitive = false            // a window Morgan refuses to read (password manager, banking, sign-in…)
 
     /// One compact line for a bubble.
     var oneLine: String {
@@ -19,6 +20,7 @@ struct ScreenSnapshot {
 
     /// A block for the LLM system prompt / a contextual remark.
     var forPrompt: String {
+        if sensitive { return "Frontmost app: \(app) (a private window: its contents are not read)." }
         var s = "Frontmost app: \(app)."
         if !windowTitle.isEmpty { s += " Window: \"\(windowTitle)\"." }
         if !text.isEmpty { s += " Visible text: " + text.prefix(10).joined(separator: " · ") }
@@ -62,10 +64,33 @@ enum ScreenContext {
         return CGWindowListCreateImage(rect, list, belowWindow, [.boundsIgnoreFraming, .bestResolution])
     }
 
-    /// Read text from an image (fast pass, a handful of lines).
-    static func ocr(_ image: CGImage, max: Int = 14) -> [String] {
+    /// The frontmost app's front window (owner, title, bounds). Titles are empty without Screen Recording permission.
+    static func frontWindow(excludingPID pid: pid_t) -> (owner: String, title: String, bounds: CGRect)? {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard let fpid = front?.processIdentifier, fpid != pid,
+              let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        for w in infos {
+            let layer = w[kCGWindowLayer as String] as? Int ?? 0
+            let opid = pid_t(w[kCGWindowOwnerPID as String] as? Int ?? 0)
+            guard layer == 0, opid == fpid,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat], let x = b["X"], let y = b["Y"], let width = b["Width"], let height = b["Height"],
+                  width > 80, height > 60 else { continue }
+            let owner = front?.localizedName ?? (w[kCGWindowOwnerName as String] as? String ?? "")
+            return (owner, w[kCGWindowName as String] as? String ?? "", CGRect(x: x, y: y, width: width, height: height))
+        }
+        return nil
+    }
+
+    /// Capture a window's area and read its text, redacted. Pure CoreGraphics + Vision: safe off the main thread.
+    static func readText(in rect: CGRect, belowWindow: CGWindowID) -> [String] {
+        guard let img = capture(rect, belowWindow: belowWindow) else { return [] }
+        return PIIRedactor.scrub(lines: ocr(img, max: 60, accurate: true))
+    }
+
+    /// Read text from an image (a fast pass by default; `accurate` for a whole window).
+    static func ocr(_ image: CGImage, max: Int = 14, accurate: Bool = false) -> [String] {
         let req = VNRecognizeTextRequest()
-        req.recognitionLevel = .fast
+        req.recognitionLevel = accurate ? .accurate : .fast
         req.usesLanguageCorrection = false
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([req])
@@ -82,18 +107,20 @@ enum ScreenContext {
 
     /// Build a snapshot of what's under/around the pet. `petPoint` is in CG top-left coords; `belowWindow` is the
     /// pet panel's window number so the capture excludes Morgan. OCR runs only if `ocr` and permission allow it.
-    static func snapshot(petPoint: CGPoint, selfPID: pid_t, belowWindow: CGWindowID, ocr wantOCR: Bool) -> ScreenSnapshot {
+    static func snapshot(petPoint: CGPoint, selfPID: pid_t, belowWindow: CGWindowID, ocr wantOCR: Bool, blocked: [String] = []) -> ScreenSnapshot {
         var snap = ScreenSnapshot()
         let front = frontApp()
         snap.app = front.name; snap.bundleID = front.bundleID
         let win = windowUnder(petPoint, excludingPID: selfPID)
-        if let win { if !win.owner.isEmpty { snap.app = win.owner }; snap.windowTitle = win.title }
+        if let win, !win.owner.isEmpty { snap.app = win.owner }
         snap.ocrAllowed = hasCapturePermission()
+        if PIIRedactor.isSensitive(app: snap.app, title: win?.title ?? "", blocked: blocked) { snap.sensitive = true; return snap }
+        snap.windowTitle = PIIRedactor.scrub(win?.title ?? "")
         guard wantOCR, snap.ocrAllowed else { return snap }
         // capture the window under the pet, else a box around the pet
         let region = win?.bounds ?? CGRect(x: petPoint.x - 260, y: petPoint.y - 200, width: 520, height: 300)
         if let img = capture(region, belowWindow: belowWindow) {
-            snap.text = ocr(img)
+            snap.text = PIIRedactor.scrub(lines: ocr(img))
             if snap.windowTitle.isEmpty, let first = snap.text.first, first.count <= 60 { snap.windowTitle = first }   // fall back to the top line
         }
         return snap

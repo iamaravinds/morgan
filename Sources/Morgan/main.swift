@@ -2,7 +2,6 @@ import AppKit
 
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--render-icon"), i + 1 < args.count {
-    IconRenderer.validateAll()
     IconRenderer.renderIcon(to: args[i + 1])
     print("icon written to \(args[i + 1])")
     exit(0)
@@ -26,17 +25,6 @@ if let i = args.firstIndex(of: "--render-bubble"), i + 1 < args.count {
 if let i = args.firstIndex(of: "--render-history"), i + 1 < args.count {
     MainActor.assumeIsolated { IconRenderer.renderHistoryPreview(to: args[i + 1]) }
     print("history preview written")
-    exit(0)
-}
-if let i = args.firstIndex(of: "--render-heads"), i + 1 < args.count {
-    IconRenderer.renderHeads(to: args[i + 1])
-    print("heads written")
-    exit(0)
-}
-if let i = args.firstIndex(of: "--render-sheet"), i + 1 < args.count {
-    IconRenderer.validateAll()
-    IconRenderer.renderSheet(to: args[i + 1])
-    print("sheet written")
     exit(0)
 }
 if let i = args.firstIndex(of: "--claude"), i + 1 < args.count {
@@ -66,16 +54,6 @@ for (flag, name) in [("--send", "com.aravind.morgan.input"), ("--say", "com.arav
         exit(0)
     }
 }
-if let i = args.firstIndex(of: "--render-tricks"), i + 1 < args.count {
-    IconRenderer.validateAll()
-    IconRenderer.renderTricks(to: args[i + 1])
-    print("tricks sheet written")
-    exit(0)
-}
-if let i = args.firstIndex(of: "--render-trick"), i + 2 < args.count {
-    IconRenderer.renderTrick(args[i + 1], to: args[i + 2])
-    exit(0)
-}
 if args.contains("--fetch-news") {
     // Debug: fetch with current settings, print headlines + errors.
     let s = Settings.shared
@@ -103,15 +81,38 @@ if let i = args.firstIndex(of: "--sfx"), i + 1 < args.count {
     }
     exit(0)
 }
-if let i = args.firstIndex(of: "--render-journey"), i + 3 < args.count {
-    // Debug: --render-journey <hero> <up|down> <out.png>
-    MainActor.assumeIsolated { Journeys.renderPreview(hero: args[i + 1], up: args[i + 2] == "up", to: args[i + 3]) }
+if let i = args.firstIndex(of: "--render-journey"), i + 2 < args.count {
+    // Debug: --render-journey <up|down> <out.png>
+    MainActor.assumeIsolated { Journeys.renderPreview(up: args[i + 1] == "up", to: args[i + 2]) }
     print("journey preview written")
     exit(0)
 }
+if let i = args.firstIndex(of: "--render-holo"), i + 2 < args.count {
+    // Debug: --render-holo <trick id|states> <out.png>
+    MainActor.assumeIsolated { HoloPreview.render(args[i + 1], to: args[i + 2]) }
+    print("hologram preview written")
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-draw"), i + 2 < args.count {
+    // Debug: --render-draw <morgan_draw spec.json> <out.png>
+    let problem = MainActor.assumeIsolated { HoloDrawing.renderPreview(specPath: args[i + 1], to: args[i + 2]) }
+    if let problem { fputs("draw: \(problem)\n", stderr); exit(1) }
+    print("drawing preview written")
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-spread"), i + 2 < args.count {
+    // Debug: --render-spread water|stretch <out.png>
+    MainActor.assumeIsolated { Journeys.renderSpreadPreview(water: args[i + 1] == "water", to: args[i + 2]) }
+    print("spread preview written")
+    exit(0)
+}
+if args.contains("--mcp") {
+    // Model Context Protocol server over stdio for Claude Code / Claude Desktop (scripts/morgan-mcp wraps this).
+    MCPServer().run()
+}
 if args.contains("--validate") {
-    IconRenderer.validateAll()
-    print("all sprites OK")
+    MainActor.assumeIsolated { IconRenderer.validateAll() }
+    print("all shapes OK")
     exit(0)
 }
 

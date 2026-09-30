@@ -43,7 +43,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Morgan"
 cp Info.plist "$APP/Contents/Info.plist"
 
-# App icon: rendered from the pixel sprite by the binary itself.
+# App icon: MORGAN's lattice, rendered by the binary itself.
 ICONSET="build/AppIcon.iconset"
 rm -rf "$ICONSET"; mkdir -p "$ICONSET"
 "$BIN" --render-icon build/icon_1024.png

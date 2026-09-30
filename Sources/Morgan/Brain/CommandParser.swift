@@ -19,7 +19,6 @@ enum Command {
     case waterDone
     case snooze(minutes: Int)
     case wave
-    case switchCharacter(PetCharacter)
     case goodbye
     case thanks
     case openSettings
@@ -48,6 +47,9 @@ enum Command {
     case focusStatus
     case breakTimer(minutes: Int?)
     case clip(ClipMode)
+    case temper(Double?)          // nil = report the mood, >0 heat up, <0 cool down
+    case fullScreen(Bool)         // allow / forbid the full-screen light effects
+    case askClaude(String)        // Morgan asks Claude Code (headless) and shows the answer
     case freeText(String)
 }
 
@@ -82,6 +84,15 @@ enum CommandParser {
         if matches(lower, "^(?:reply to (?:the )?(?:clipboard|clip|this|that)|draft (?:a )?reply|reply|answer this)$") { return .clip(.reply) }
         if matches(lower, "^(?:regex(?: for)?(?: (?:the )?(?:clipboard|clip|this|that))?|make (?:a|me a) regex|regex it)$") { return .clip(.regex) }
         if let g = match(text, "^(?:clip|clipboard|with (?:the )?clipboard|on (?:the )?clipboard)[:,]? (.+)$") { return .clip(.custom(g[1])) }
+        // temper
+        if let g = match(text, "^(?i:(?:ask|tell|check with|go ask) claude(?: to)?[:,]?\\s+)(.+)$") { return .askClaude(g[1]) }
+        if let g = match(text, "^(?i:(?:hey |ok |yo )?claude[:,]\\s+)(.+)$") { return .askClaude(g[1]) }
+        if matches(lower, "^(?:what did claude do(?: today| last| in the last session)?|claude,? what did you do|claude status)$") { return .askClaude("In three short lines, what did you do in your most recent session in this folder, and is anything left unfinished?") }
+        if matches(lower, "^(?:(?:enable|allow|turn on) full ?screen|full ?screen (?:on|back)|fullscreen on)$") { return .fullScreen(true) }
+        if matches(lower, "^(?:(?:disable|stop|turn off|no) full ?screen|full ?screen off|fullscreen off|stay in your corner)$") { return .fullScreen(false) }
+        if matches(lower, "^(?:mood|temper|how are you(?: feeling| doing)?|how do you feel|are you (?:angry|mad|ok|okay|upset))$") { return .temper(nil) }
+        if matches(lower, "^(?:get angry|get mad|rage|temper up|be angry|angry mode|heat up|run hot)$") { return .temper(0.6) }
+        if matches(lower, "^(?:calm down|chill|relax|cool it|cool down|calm|easy)$") { return .temper(-1) }
 
         // notes and to-dos
         if let g = match(text, #"^note[:\-]?\s+(.+)$"#) { return .note(g[1]) }
@@ -177,7 +188,7 @@ enum CommandParser {
         if matches(lower, "^(?:wave|hi5|high five)$") { return .wave }
         if matches(lower, "^(?:do (?:a|another|some) trick|trick|do something|entertain me|show me something|surprise me)$") { return .trick(nil) }
         if matches(lower, "^(?:quote|movie quote|say a line|say something from the movie|another quote|famous line|catchphrase|say your line)$") { return .quote }
-        if let g = match(lower, "^(?:do (?:a|the) )?(snap|gauntlet|gems|finish the job|suit ?up|suit|transform|assemble|armou?r|dogfight|drones|war ?machine|wingman|sky battle|team|shield|throw|block|defend|civil war|stay down|standoff|duel|intro|at me|web|hang|swing|upside down|backflip|flip|pull|grab|fetch|coffee|team ?up|airport|big fan|claws|snikt|close ?up|face|wolf|crouch|prowl|growl|heal|healing|paper|tear|shred|bill|rip|jump|hop|peek|look around|stretch|drink|watch|time check)(?: (?:it|trick|now|please))?$") { return .trick(g[1]) }
+        if let g = match(lower, "^(?:do (?:a|the) )?(snap|gauntlet|gems|finish the job|suit ?up|suit|transform|assemble|armou?r|thunder|lightning|thor|bolt|charge ?up|power ?up|storm|boot|reboot|online|scan|diagnos(?:e|tics)|audit|orbit|solar|planets|idea|eureka|suggest(?:ion)?|helix|dna|genome|inevitable|assemble|all day|iron ?man|great power|language|on your left|3000|whatever it takes|always angry|puny god|reference|hulk smash|groot|wakanda|dormammu|bargain|endgame|feel so good|friend from work|balanced|hal|dave|strings|ultron|jarvis|age of ultron|vision|origin(?: story)?|reactor|arc reactor|palladium|nano ?tech|nanobots|mark (?:50|fifty)|portal|sling ring|(?:doctor )?strange|bifrost|asgard|heimdall|rainbow bridge|pym|ant-? ?man|quantum(?: realm)?|shrink|giant-? ?man|multiverse|timeline|tva|loki|variant|kang|nexus|he who remains|moods?|colou?rs|palette|show your colou?rs|what do the colou?rs mean|for you sir|working on it|humou?r|tars|marvin|odds|baymax|smith|spoon|matrix|tron|need input|force|saber|be back|terminator|hasta|houston|great scott|phone home|infinity|elementary|precious|bond|yippee|swimming|no place like home|little friend|forrest|king of the world|shall not pass|so serious|(?:mock|do|impersonate) (?:stark|tony|iron ?man|cap|captain|rogers|steve|spidey|spider-?man|parker|peter|logan|wolverine|thor|hulk|banner|thanos)|hammer|mj[oö]lnir|worthy|m[oö]bius|time travel|time heist|eigenvalue|gauntlet|shield|throw|block|defend|civil war|stay down|standoff|duel|intro|at me|web|hang|swing|upside down|backflip|flip|pull|grab|fetch|coffee|team ?up|airport|big fan|claws|snikt|close ?up|face|wolf|crouch|prowl|growl|heal|healing|paper|tear|shred|bill|rip|jump|hop|peek|look around|stretch|drink|watch|time check)(?: (?:it|trick|now|please))?$") { return .trick(g[1]) }
         if let g = match(text, "^(?:any |more |next |another |tech |ai |show me )*(?:news|headlines?|what'?s new|what'?s happening|tell me something new)(?: (?:about|on) (.+))?$") {
             return .news(g[1].isEmpty ? nil : g[1])
         }
@@ -187,7 +198,6 @@ enum CommandParser {
         if let g = match(text, "^(?:history|chat history|show history|chat log|what did we talk about|search (?:chat|history)(?: for)?|find in (?:chat|history))(?: (.+))?$") {
             return .history(g[1].isEmpty ? nil : g[1])
         }
-        if let g = match(lower, "^(?:switch|change|become|turn into|be)(?: to| into)?(?: character| suit)? ?(.+)$"), let c = Characters.match(g[1]) { return .switchCharacter(c) }
         if matches(lower, "^(?:bye|goodbye|good ?night|see you|later|cya|gn)$") { return .goodbye }
         if matches(lower, "^(?:thanks|thank you|thx|ty|cheers)$") { return .thanks }
         if matches(lower, "^(?:open )?settings$") { return .openSettings }

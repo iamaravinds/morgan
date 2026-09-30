@@ -13,7 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var lastHotkeys: String?
 
+    /// Keeps App Nap off: a pet that animates at 50 fps must never be put to sleep for being "in the background".
+    private var activity: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Morgan animates on the desktop")
         settings = Settings.shared
         memory = MemoryStore.shared
         presets = Presets.shared
@@ -31,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerHotkeys()
         settings.$data.receive(on: RunLoop.main).sink { [weak self] d in
             guard let self else { return }
-            let key = "\(d.hotkeysEnabled)|\(d.hotkeyChat)|\(d.hotkeyTrick)|\(d.hotkeyHero)|\(d.hotkeyHome)|\(d.hotkeyFocus)|\(d.hotkeyClipboard)"
+            let key = "\(d.hotkeysEnabled)|\(d.hotkeyChat)|\(d.hotkeyTrick)|\(d.hotkeyHome)|\(d.hotkeyFocus)|\(d.hotkeyClipboard)"
             if let last = lastHotkeys, last == key { return }
             registerHotkeys()
         }.store(in: &cancellables)
@@ -40,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Global shortcuts: focus chat, play a trick, switch hero.
     func registerHotkeys() {
         let d = settings.data
-        lastHotkeys = "\(d.hotkeysEnabled)|\(d.hotkeyChat)|\(d.hotkeyTrick)|\(d.hotkeyHero)|\(d.hotkeyHome)|\(d.hotkeyFocus)|\(d.hotkeyClipboard)"
+        lastHotkeys = "\(d.hotkeysEnabled)|\(d.hotkeyChat)|\(d.hotkeyTrick)|\(d.hotkeyHome)|\(d.hotkeyFocus)|\(d.hotkeyClipboard)"
         let mgr = HotKeyManager.shared
         mgr.unregisterAll()
         guard d.hotkeysEnabled else { return }
@@ -49,7 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if pet.bubble.mode == .chat { pet.hideBubble() } else { pet.openChat() }
         }
         mgr.register(d.hotkeyTrick) { [weak self] in self?.brain.playTrick(nil) }
-        mgr.register(d.hotkeyHero) { [weak self] in self?.brain.nextCharacter() }
         mgr.register(d.hotkeyHome) { [weak self] in self?.brain.toggleHome() }
         mgr.register(d.hotkeyFocus) { [weak self] in
             guard let b = self?.brain else { return }
@@ -74,6 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let text = n.userInfo?["text"] as? String else { return }
             let status = n.userInfo?["status"] as? String ?? "ok"
             Task { @MainActor in self?.brain.notify(status: status, text: text) }
+        }
+        // `com.aravind.morgan.rpc` {"op": …}: structured control from the MCP server (`Morgan --mcp`) or any script; answered on .rpc.reply
+        dnc.addObserver(forName: Notification.Name("com.aravind.morgan.rpc"), object: nil, queue: .main) { [weak self] n in
+            guard let id = n.userInfo?["id"] as? String, let json = n.userInfo?["json"] as? String else { return }
+            Task { @MainActor in self?.brain.rpc(id: id, json: json) }
         }
         // `Morgan --claude '<json>'` (scripts/morgan-claude-hook): a Claude Code session finished or is waiting
         dnc.addObserver(forName: Notification.Name("com.aravind.morgan.claude"), object: nil, queue: .main) { [weak self] n in

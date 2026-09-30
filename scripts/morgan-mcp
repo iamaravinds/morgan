@@ -1,0 +1,17 @@
+#!/bin/bash
+# morgan-mcp — Morgan's Model Context Protocol server over stdio, for Claude Code / Claude Desktop.
+# Finds Morgan.app (or MORGAN_BIN) and runs `Morgan --mcp`. Register once:
+#   claude mcp add --scope user morgan -- "$(pwd)/scripts/morgan-mcp"
+set -u
+find_morgan() {
+  if [ -n "${MORGAN_BIN:-}" ] && [ -x "$MORGAN_BIN" ]; then echo "$MORGAN_BIN"; return; fi
+  for p in "/Applications/Morgan.app/Contents/MacOS/Morgan" \
+           "$HOME/Applications/Morgan.app/Contents/MacOS/Morgan" \
+           "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/build/Morgan.app/Contents/MacOS/Morgan"; do
+    [ -x "$p" ] && { echo "$p"; return; }
+  done
+  echo ""
+}
+MORGAN="$(find_morgan)"
+if [ -z "$MORGAN" ]; then echo "morgan-mcp: Morgan.app not found (build it with scripts/build.sh, or set MORGAN_BIN)" >&2; exit 1; fi
+exec "$MORGAN" --mcp

@@ -99,23 +99,48 @@ extension Brain {
     }
 
     private func announce(session s: ClaudeSession, waiting: Bool, escalated: Bool = false) {
-        let action = "Go to \(Brain.terminalName(s.term) ?? "terminal")"
+        announceClaude(question: waiting, project: s.project, detail: s.detail, asking: s.asking, escalated: escalated, term: s.term, cwd: s.cwd)
+    }
+
+    /// Claude reports in, from the hooks or over MCP: the line in the hero's voice, the Claude-shaped scene, a
+    /// notification, and a button back to the terminal it came from.
+    func announceClaude(question: Bool, project: String, detail: String, asking: Bool = true, escalated: Bool = false, term: String? = nil, cwd: String = "") {
+        let termName = term ?? lastClaudeTerm
+        let action = "Go to \(Brain.terminalName(termName) ?? "terminal")"
+        let vars = ["project": project, "text": detail]
         var body: String
-        if waiting {
-            let lead = escalated ? "Still waiting" : "Claude in \(s.project)"
-            body = escalated ? "\(lead): \(s.project) \(s.asking ? "wants an answer" : "needs you")." : "\(lead) \(s.asking ? "is asking you a question" : "needs your attention")."
-            if !s.detail.isEmpty { body += "\n\n\u{201C}\(s.detail)\u{201D}" }
-            playTrick(id: "peek", hideBubble: false)
-            say(body, sound: settings.data.reminderSound, duration: 40, actionLabel: action) { [weak self] in self?.focusTerminal(term: s.term, cwd: s.cwd) }
-            Notifier.shared.post(title: "Claude · \(s.project)", body: s.asking ? "Asking you a question" : "Needs your attention")
+        if question {
+            body = escalated ? (line("claude_still", vars: vars) ?? "Still waiting: \(project) \(asking ? "wants an answer" : "needs you").")
+                             : (line("claude_question", vars: vars) ?? "Claude in \(project) \(asking ? "is asking you a question" : "needs your attention").")
+            if !detail.isEmpty { body += "\n\n\u{201C}\(detail)\u{201D}" }
         } else {
-            body = "Claude finished in \(s.project)."
-            if !s.detail.isEmpty { body += "\n\n\u{201C}\(s.detail)\u{201D}" }
-            pet?.vm.happy(for: 2)
-            say(body, wave: true, sound: "jingle", duration: 30, actionLabel: action) { [weak self] in self?.focusTerminal(term: s.term, cwd: s.cwd) }
-            Notifier.shared.post(title: "Claude · \(s.project)", body: "Session finished")
+            body = line("claude_done", vars: vars) ?? "Claude finished in \(project)."
+            if !detail.isEmpty { body += "\n\n\u{201C}\(detail)\u{201D}" }
         }
-        memory.bump(waiting ? "claudeWaiting" : "claudeDone")
+        let dur: TimeInterval = question ? 40 : 30
+        holoOverride = HoloActions.claudeScene(question: question, seconds: dur)
+        lastLineCategory = question ? "claude_question" : "claude_done"
+        say(body, wave: !question, sound: question ? settings.data.reminderSound : "jingle", duration: dur, actionLabel: action) { [weak self] in self?.focusTerminal(term: termName, cwd: cwd) }
+        Notifier.shared.post(title: "Claude · \(project)", body: question ? (asking ? "Asking you a question" : "Needs your attention") : "Finished")
+        memory.bump(question ? "claudeWaiting" : "claudeDone")
+    }
+
+    /// Claude reports its token pace (morgan_claude_usage): how much of the session and the week is left, and how fast
+    /// it is going. Morgan says it with attitude, warmer as it gets tighter, and gets a little cross when it's nearly dry.
+    func announceUsage(session: Int?, week: Int?, pace: String, reset: String, note: String) {
+        let s = session ?? 100, w = week ?? 100
+        let worst = min(s, w)
+        let level = worst < 15 ? "critical" : worst < 40 ? "warn" : "ok"
+        let vars = ["session": "\(s)", "week": "\(w)", "pace": pace.isEmpty ? "quick" : pace, "reset": reset.isEmpty ? "the reset" : reset]
+        var body = line("claude_usage_\(level)", vars: vars) ?? "Claude: \(s)% of the session left, \(w)% of the week. Pace: \(vars["pace"]!)."
+        if !note.isEmpty { body += "\n\n\u{201C}\(note)\u{201D}" }
+        if level == "critical" { raiseTemper(0.2, reason: "tokens") } else if level == "warn" { raiseTemper(0.1, reason: "tokens") }
+        let dur: TimeInterval = 24
+        holoOverride = HoloActions.usageScene(session: s, week: w, level: level, seconds: dur)
+        lastLineCategory = "claude_usage_\(level)"
+        say(body, wave: false, sound: level == "ok" ? settings.data.chatterSound : settings.data.reminderSound, duration: dur)
+        Notifier.shared.post(title: "Claude · tokens", body: "\(s)% of the session · \(w)% of the week · pace \(vars["pace"]!)")
+        memory.bump("claudeUsage")
     }
 
     /// Heartbeat: escalate a session that has been waiting on the user past the nag threshold.
@@ -125,6 +150,7 @@ extension Brain {
         for (k, var s) in claudeSessions where s.state == .waiting && !s.nagged {
             guard let since = s.waitingSince, now.timeIntervalSince(since) >= threshold else { continue }
             s.nagged = true; claudeSessions[k] = s
+            raiseTemper(0.15, reason: "claudeWaiting")
             announce(session: s, waiting: true, escalated: true)
             break                                        // one escalation per tick
         }

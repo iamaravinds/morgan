@@ -42,8 +42,7 @@ final class PetWindowController {
     init(settings: Settings) {
         self.settings = settings
         let d = settings.data
-        vm = PetViewModel(character: Characters.get(d.characterID), scale: CGFloat(d.scale), smooth: d.smoothPixels,
-                          primary: d.primaryColor, secondary: d.secondaryColor, accent: d.accentColor)
+        vm = PetViewModel(character: Characters.morgan, scale: CGFloat(d.scale), primary: d.primaryColor, secondary: d.secondaryColor, accent: d.accentColor)
         let size = vm.viewSize
         panel = PetPanel(size: size)
         panel.applyLevel(overFullscreen: d.overFullscreen)
@@ -93,6 +92,7 @@ final class PetWindowController {
             brain?.playTrick(nil)
         }
         container.onRightClick = { [weak self] e in self?.showMenu(e) }
+        container.onHoverChange = { [weak self] over in self?.vm.hovered = over }
         container.onDragStateChange = { [weak self] dragging in
             guard let self else { return }
             vm.held = dragging
@@ -199,24 +199,17 @@ final class PetWindowController {
     // MARK: Trick canvas expand / shrink (keeps the sprite's feet in place)
 
     private var isExpanded = false
-    private var expandNudge: CGFloat = 0
+    /// Grow to the wide trick canvas (or back) around the standing pet. The pet itself never moves: the canvas is
+    /// centred on where it stands, and near a screen edge it simply runs past the edge (whatever is off screen is not
+    /// seen) rather than sliding the pet toward the middle and back.
     private func applyExpanded(_ expanded: Bool) {
         guard expanded != isExpanded else { return }
         isExpanded = expanded
         var frame = panel.frame
         let shift = vm.expandShift
-        var delta = expanded ? -shift : shift
+        let delta = expanded ? -shift : shift
         frame.origin.x += delta
         frame.size = vm.viewSize
-        if expanded, let vf = (panel.screen ?? NSScreen.main)?.visibleFrame {
-            // keep the whole trick canvas visible (walls, thrown props); undo the nudge when shrinking
-            var nudge: CGFloat = 0
-            if frame.maxX > vf.maxX { nudge = vf.maxX - frame.maxX }
-            if frame.minX + nudge < vf.minX { nudge = vf.minX - frame.minX }
-            frame.origin.x += nudge; delta += nudge; expandNudge = nudge
-        } else if !expanded {
-            frame.origin.x -= expandNudge; delta -= expandNudge; expandNudge = 0
-        }
         panel.setFrame(frame, display: true)
         hosting.frame = container.bounds
         container.adjustDragOrigin(by: NSPoint(x: delta, y: 0))
@@ -226,7 +219,7 @@ final class PetWindowController {
     // MARK: Settings
 
     private func applySettings(_ d: SettingsData) {
-        if vm.smooth != d.smoothPixels { vm.smooth = d.smoothPixels }
+        if vm.holo.moodColours != d.holoMoodColours { vm.holo.moodColours = d.holoMoodColours }
         if bubble.opacity != d.bubbleOpacity { bubble.opacity = d.bubbleOpacity; news.opacity = d.bubbleOpacity; history.opacity = d.bubbleOpacity; todo.opacity = d.bubbleOpacity; claude.opacity = d.bubbleOpacity }
         let key = (d.characterID, d.scale, d.primaryColor, d.secondaryColor, d.accentColor)
         if let last = lastApplied, last == key {
@@ -236,7 +229,7 @@ final class PetWindowController {
         }
         lastApplied = key
         let old = panel.frame
-        vm.apply(character: Characters.get(d.characterID), scale: CGFloat(d.scale),
+        vm.apply(character: Characters.morgan, scale: CGFloat(d.scale),
                  primary: d.primaryColor, secondary: d.secondaryColor, accent: d.accentColor)
         let size = vm.viewSize
         // keep bottom-centre anchored
@@ -296,6 +289,8 @@ final class PetWindowController {
 
     func showMessage(_ text: String, duration: TimeInterval, link: URL? = nil, linkLabel: String = "", actionLabel: String = "", action: (() -> Void)? = nil) {
         hideWork?.cancel()
+        vm.holoThinking = false
+        vm.holoListening = false
         bubbleAction = action
         bubble.text = text
         bubble.linkURL = link
@@ -310,6 +305,8 @@ final class PetWindowController {
 
     func showThinking() {
         hideWork?.cancel()
+        vm.holoListening = false
+        vm.holoThinking = true
         bubble.text = ""
         bubble.linkURL = nil
         bubble.actionLabel = ""
@@ -319,6 +316,8 @@ final class PetWindowController {
 
     func openChat(prefill: String = "", prompt: String? = nil) {
         hideWork?.cancel()
+        vm.holoThinking = false
+        vm.holoListening = true
         bubble.text = prompt ?? ""
         bubble.linkURL = nil
         bubble.actionLabel = ""
@@ -338,6 +337,8 @@ final class PetWindowController {
 
     func hideBubble() {
         hideWork?.cancel()
+        vm.holoThinking = false
+        vm.holoListening = false
         bubbleAction = nil
         bubble.mode = .hidden
         bubble.text = ""
@@ -531,8 +532,9 @@ final class PetWindowController {
         guard !travelling, let screen = panel.screen ?? NSScreen.main else { return }
         vm.cancelTrick(); hideBubble(); hideNews(); hideHistory()
         savePosition()
+        if !settings.data.fullScreenEffects { panel.orderOut(nil); hide(); completion(); return }   // no light show: just go
         let from = feetPoint(on: screen), to = notchPoint(on: screen)
-        let frames = Journeys.frames(hero: hero.id, from: from, to: to, bounds: CGRect(origin: .zero, size: screen.frame.size), up: true)
+        let frames = Journeys.frames(from: from, to: to, bounds: CGRect(origin: .zero, size: screen.frame.size), up: true, heat: vm.holo.temper, tint: vm.holo.currentTint)
         runJourney(frames, hero: hero, on: screen) { [weak self] in
             self?.hide()
             completion()
@@ -548,7 +550,10 @@ final class PetWindowController {
                             y: settings.data.windowY ?? (screen.visibleFrame.minY + 24))
         let dest = CGPoint(x: saved.x + size.width / 2 - screen.frame.minX, y: screen.frame.maxY - (saved.y + 2 * vm.scale))
         let from = notchPoint(on: screen)
-        let frames = Journeys.frames(hero: hero.id, from: from, to: dest, bounds: CGRect(origin: .zero, size: screen.frame.size), up: false)
+        if !settings.data.fullScreenEffects {
+            panel.setFrameOrigin(saved); hidden = false; panel.orderFrontRegardless(); vm.start(); completion(); return
+        }
+        let frames = Journeys.frames(from: from, to: dest, bounds: CGRect(origin: .zero, size: screen.frame.size), up: false, heat: vm.holo.temper, tint: vm.holo.currentTint)
         runJourney(frames, hero: hero, on: screen) { [weak self] in
             guard let self else { return }
             panel.setFrameOrigin(saved)
@@ -559,11 +564,40 @@ final class PetWindowController {
         }
     }
 
+    /// MORGAN's full-screen nag: hide the pet, fly its light out over the whole screen (the glyph and the words), bring it
+    /// back, then show the pet again and run `completion` (the bubble).
+    func spread(water: Bool, hero: PetCharacter, completion: @escaping () -> Void) {
+        guard !travelling, let screen = panel.screen ?? NSScreen.main else { completion(); return }
+        vm.cancelTrick(); hideBubble(); hideNews(); hideHistory(); hideTodos(); hideClaude()
+        let frames = Journeys.spread(water: water, feet: feetPoint(on: screen), bounds: CGRect(origin: .zero, size: screen.frame.size), heat: vm.holo.temper,
+                                     tint: settings.data.holoMoodColours ? .full(water ? .cool : .alert) : .none)
+        panel.orderOut(nil)
+        runJourney(frames, hero: hero, on: screen) { [weak self] in
+            guard let self else { return }
+            panel.orderFrontRegardless()
+            vm.start()
+            completion()
+        }
+    }
+
+    /// A drawing from morgan_draw across the whole screen: hide the pet, fly the light out through every keyframe,
+    /// bring it back, show the pet again.
+    func lightShow(_ spec: HoloDrawing, hero: PetCharacter, completion: @escaping () -> Void) {
+        guard !travelling, let screen = panel.screen ?? NSScreen.main else { completion(); return }
+        vm.cancelTrick(); hideBubble(); hideNews(); hideHistory(); hideTodos(); hideClaude()
+        let frames = Journeys.light(spec, feet: feetPoint(on: screen), bounds: CGRect(origin: .zero, size: screen.frame.size), heat: vm.holo.temper)
+        panel.orderOut(nil)
+        runJourney(frames, hero: hero, on: screen) { [weak self] in
+            guard let self else { return }
+            panel.orderFrontRegardless()
+            vm.start()
+            completion()
+        }
+    }
+
     private func runJourney(_ frames: [JourneyFrame], hero: PetCharacter, on screen: NSScreen, completion: @escaping () -> Void) {
         let jp = JourneyPanel(screen: screen)
-        jp.canvas.character = hero
-        jp.canvas.palette = Rasterizer.rgba(vm.palette)
-        jp.canvas.pixel = vm.pixel
+        jp.canvas.holoColors = HoloColors(palette: vm.palette)
         journeyPanel = jp
         journeyFrames = frames
         journeyIndex = 0
@@ -571,14 +605,23 @@ final class PetWindowController {
         jp.orderFrontRegardless()
         journeyTimer?.invalidate()
         let started = Date()
+        var lastTick = Date()
         journeyTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / Journeys.fps, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
+            if JourneyView.profile {
+                let gap = Date().timeIntervalSince(lastTick) * 1000
+                if gap > 120 { fputs(String(format: "[profile] journey tick gap %.0f ms at frame %d/%d\n", gap, journeyIndex, journeyFrames.count), stderr) }
+                lastTick = Date()
+            }
             // elapsed-time driven: if drawing lags, skip frames rather than stretch the trip (sounds of skipped frames still fire)
             let target = min(journeyFrames.count, Int(Date().timeIntervalSince(started) * Journeys.fps) + 1)
             if journeyIndex >= journeyFrames.count {
                 t.invalidate(); journeyTimer = nil
+                let t0 = CFAbsoluteTimeGetCurrent()
                 jp.orderOut(nil); journeyPanel = nil; travelling = false
+                journeyFrames = []
                 completion()
+                if JourneyView.profile { fputs(String(format: "[profile] journey hand-back %.0f ms\n", (CFAbsoluteTimeGetCurrent() - t0) * 1000), stderr) }
                 return
             }
             while journeyIndex < target - 1, journeyIndex < journeyFrames.count - 1 {
@@ -611,15 +654,6 @@ final class PetWindowController {
         menu.addItem(ClosureMenuItem("What do you remember?") { [weak self] in self?.brain?.handleInput("what do you remember") })
         menu.addItem(ClosureMenuItem("Reminders") { [weak self] in self?.brain?.handleInput("reminders") })
         menu.addItem(.separator())
-        let chars = NSMenu()
-        for c in Characters.all {
-            let item = ClosureMenuItem("\(c.name) — \(c.tagline)") { [weak self] in self?.brain?.switchCharacter(c) }
-            item.state = c.id == settings.data.characterID ? .on : .off
-            chars.addItem(item)
-        }
-        let charItem = NSMenuItem(title: "Character", action: nil, keyEquivalent: "")
-        charItem.submenu = chars
-        menu.addItem(charItem)
         let mute = ClosureMenuItem("Trick sounds") { [weak self] in self?.settings.data.trickSounds.toggle() }
         mute.state = settings.data.trickSounds ? .on : .off
         menu.addItem(mute)

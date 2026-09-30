@@ -45,6 +45,16 @@ final class PetContainerView: NSView {
     var onRightClick: ((NSEvent) -> Void)?
     var onDragStateChange: ((Bool) -> Void)?
     var onDragEnd: (() -> Void)?
+    var onHoverChange: ((Bool) -> Void)?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateTrackingAreas() }
+    override func mouseEntered(with event: NSEvent) { onHoverChange?(true) }
+    override func mouseExited(with event: NSEvent) { onHoverChange?(false) }
 
     private var dragStartMouse = NSPoint.zero
     private var dragStartOrigin = NSPoint.zero

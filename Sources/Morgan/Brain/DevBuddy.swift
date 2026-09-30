@@ -227,6 +227,7 @@ extension Brain {
             if mine.isEmpty { say(line("pr_none") ?? "No open PRs of yours right now. Nice.", duration: 10) }
             else { say(prSummary(), duration: 30, actionLabel: "Open top PR") { [weak self] in self?.openPR(mine.first) } }
         } else if let pr = nudges.first {
+            if pr.note == "checks failing" || pr.note == "conflicts" { raiseTemper(0.15, reason: "pr") }
             playTrick(id: pr.note == "approved" ? "cheer" : "peek", hideBubble: false)
             let text = line("pr_update", vars: ["repo": shortRepo(pr.repo), "status": pr.note, "title": pr.title]) ?? "\(shortRepo(pr.repo)): your PR is \(pr.note)."
             say(text, sound: pr.note == "approved" ? "jingle" : settings.data.reminderSound, duration: 22,
@@ -312,8 +313,9 @@ extension Brain {
         let now = Date()
         guard now.timeIntervalSince(lastLogErrorAt) > 4 else { return }   // debounce bursts
         lastLogErrorAt = now
+        raiseTemper(0.2, reason: "logError")
         let trimmed = lineStr.count > 220 ? String(lineStr.prefix(217)) + "…" : lineStr
-        pet?.vm.cancelTrick(); playTrick(id: "peek", hideBubble: false)
+        pet?.vm.cancelTrick()
         lastErrorLine = lineStr
         say((line("log_error") ?? "Error in the log:") + "\n" + trimmed, sound: "thud", duration: 30,
             actionLabel: settings.data.llmProvider == "off" ? "" : "Explain") { [weak self] in
