@@ -53,6 +53,31 @@ def last_assistant_text(transcript_path):
             return text, asking
     return "", False
 
+def controlling_tty():
+    """The terminal tab this session runs in, so Morgan can bring that exact tab forward. Hooks run detached, so
+    /dev/tty is usually gone; the parent `claude` process still sits on the tab's tty."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
+        try:
+            return os.ttyname(fd)
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
+    pid = os.getppid()
+    for _ in range(4):
+        try:
+            tty = subprocess.run(["ps", "-o", "tty=", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout.strip()
+            if tty and not tty.startswith("?"):
+                return "/dev/" + tty
+            ppid = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout.strip()
+            if not ppid or int(ppid) <= 1:
+                break
+            pid = int(ppid)
+        except Exception:
+            break
+    return ""
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -77,8 +102,10 @@ def main():
         "session": session,
         "message": message,
         "snippet": snippet,
+        "prompt": (payload.get("prompt") or "")[:600],   # UserPromptSubmit: what the user just typed
         "asking": asking,
         "term": os.environ.get("TERM_PROGRAM", ""),
+        "tty": controlling_tty(),
         "termName": os.environ.get("__CFBundleIdentifier", ""),
     }
     morgan = find_morgan()

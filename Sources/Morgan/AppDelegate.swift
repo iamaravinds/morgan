@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pet = PetWindowController(settings: settings)
         brain = Brain(settings: settings, memory: memory, presets: presets, pet: pet)
         pet.brain = brain
+        brain.goldfish.start()
         statusBar = StatusBarController(app: self)
         Notifier.shared.requestAuthorization()
         if settings.data.atHome { pet.hide() } else { pet.show() }
@@ -94,6 +95,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         pet?.savePosition()
+    }
+
+    var dayMapWindow: DayMapWindowController?
+    /// The day map, as a window.
+    func openDayMap(day: Date? = nil, pane: DayMapModel.Pane? = nil, activate: Bool = true) {
+        guard let brain else { return }
+        if dayMapWindow == nil { dayMapWindow = DayMapWindowController(brain: brain) }
+        dayMapWindow?.show(day: day, pane: pane, activate: activate)
     }
 
     func openSettings() {

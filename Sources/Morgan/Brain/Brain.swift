@@ -41,6 +41,9 @@ final class Brain: ObservableObject {
     var claudeSessions: [String: ClaudeSession] = [:]
     var lastClaudeTerm = ""
     var lastClaudeCwd = ""
+    var lastClaudeTTY = ""
+    /// Goldfish: the day map (what you were doing, every 30 s).
+    lazy var goldfish = Goldfish(brain: self)
     var lastScreen: ScreenSnapshot?
     var nextScreenScan = Date.distantPast
     // Screen insights (see ScreenInsight.swift)
@@ -126,8 +129,11 @@ final class Brain: ObservableObject {
         memory.bump("briefsShown")
     }
 
+    var heartbeats = 0
     private func tick() {
+        heartbeats += 1
         let now = Date()
+        goldfish.tick(now: now)                                                // the day map records even while parked (quietly)
         if settings.data.atHome || pet?.travelling == true { return }        // parked in the notch: quiet
         // hidden window
         if let h = hiddenUntil {
@@ -706,6 +712,19 @@ final class Brain: ObservableObject {
             clipboardBrain(mode)
         case .askClaude(let q):
             askClaude(q)
+        case .goldfishNow:
+            pet?.hideBubble()
+            goldfish.sampleNow()                                                   // the flash itself says "Work log noted."
+        case .dayMap(let day):
+            let date = day == "yesterday" ? Calendar.current.date(byAdding: .day, value: -1, to: Date())! : Date()
+            if let spoken = goldfish.spoken(for: date) {
+                if let shape = goldfish.mapShape(for: date) { holoOverride = HoloActions.dayMapScene(shape: shape, seconds: 30) }
+                lastLineCategory = "day_map"
+                say((line("day_map_intro") ?? "Your day, as I saw it:") + " " + spoken, sound: settings.data.chatterSound, duration: 30, actionLabel: "Open the map") { [weak self] in self?.openDayMap(day: date) }
+            } else {
+                let key = ScreenContext.hasCapturePermission() ? "day_map_empty" : "day_map_noperm"
+                say(line(key) ?? "Nothing on the map yet today.", duration: 16, actionLabel: "Open the map") { [weak self] in self?.openDayMap(day: date) }
+            }
         case .fullScreen(let on):
             settings.data.fullScreenEffects = on
             say(on ? (line("fullscreen_on") ?? "Full screen: on. The whole desk is my canvas again.") : (line("fullscreen_off") ?? "Full screen: off. I'll keep to my corner. Your loss."), sound: settings.data.chatterSound)
@@ -756,6 +775,9 @@ final class Brain: ObservableObject {
     func toggleHome() { settings.data.atHome ? comeBack() : goHome() }
 
     // MARK: Chat history panel
+
+    /// The day map window (goals, memory map, timeline, inspector).
+    func openDayMap(day: Date? = nil) { (NSApp.delegate as? AppDelegate)?.openDayMap(day: day) }
 
     func openHistory(query: String? = nil) {
         guard let pet else { return }
@@ -825,8 +847,15 @@ final class Brain: ObservableObject {
 
     var llmConfig: LLMConfig {
         let d = settings.data
-        return LLMConfig(provider: d.llmProvider, baseURL: d.llmBaseURL, apiKey: Keychain.get("llm_api_key") ?? "",
+        return LLMConfig(provider: d.llmProvider, baseURL: d.llmBaseURL, apiKey: d.llmAPIKey,
                          model: d.llmModel, maxTokens: d.llmMaxTokens, temperature: d.llmTemperature)
+    }
+
+    /// The config for heavier reasoning (the day map's intentions and workflows): the deep model when one is set.
+    func llmConfig(deep: Bool) -> LLMConfig {
+        var c = llmConfig
+        if deep, !settings.data.llmDeepModel.isEmpty { c.model = settings.data.llmDeepModel; c.maxTokens = max(c.maxTokens, 2000) }
+        return c
     }
 
     func systemPrompt() -> String {

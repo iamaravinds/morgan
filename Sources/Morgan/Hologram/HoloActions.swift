@@ -92,7 +92,7 @@ enum HoloActions {
     static func claudeScene(question: Bool, seconds: Double) -> HoloTrick {
         let hold = max(2, min(seconds, 6))
         let mark = HoloBeat.glyph(.claude, 1.2, scale: 1.45, y: 0.3, links: 0.6, glow: 0.9, brightness: 1.15, ease: 1.6, roll: 0.35, sway: 10)
-        let hop: [HoloBeat] = [mascot(1.2, sound: "pop"), mascot(0.3, y: 0.55, ease: 3), mascot(0.3, y: 0.3, ease: 3), mascot(0.3, y: 0.55, ease: 3), mascot(0.5, y: 0.3, ease: 3)]
+        let hop: [HoloBeat] = [mascot(1.2, sound: question ? "pop" : nil), mascot(0.3, y: 0.55, ease: 3), mascot(0.3, y: 0.3, ease: 3), mascot(0.3, y: 0.55, ease: 3), mascot(0.5, y: 0.3, ease: 3)]
         if question {
             return make("claude_question", hop + [mark,
                 .text("?", 1.4, scale: 1.7, y: 0.3, glow: 0.8, sound: "beep"),
@@ -100,8 +100,8 @@ enum HoloActions {
                 .shape(.human(.point), hold, scale: 1.3, y: 0.35, spin: 0, links: 0.5, glow: 0.6, ease: 1.4),
                 .glyph(.terminal, 1.6, scale: 1.3, y: 0.3, links: 0.6, glow: 0.5), .sphere(0.6)], mood: .curious)
         }
-        return make("claude_done", hop + [mark,
-            .glyph(.check, 1.2, scale: 1.4, y: 0.3, links: 0.6, glow: 0.5, ease: 1.6, sound: "pop"),
+        return make("claude_done", hop + [mark,                                      // finished: light only, no sound
+            .glyph(.check, 1.2, scale: 1.4, y: 0.3, links: 0.6, glow: 0.5, ease: 1.6),
             .shape(.burst, 0.6, scale: 1.4, y: 0.3, links: 0, glow: 0),
             .glyph(.terminal, hold, scale: 1.3, y: 0.3, links: 0.6, glow: 0.5), .sphere(0.8, glow: 1.8)], mood: .happy)
     }
@@ -111,6 +111,20 @@ enum HoloActions {
         let hold = max(3, min(seconds, 8))
         return make("claude_asked", [mascot(1.0, sound: "pop"), mascot(0.3, y: 0.55, ease: 3), mascot(0.4, y: 0.3, ease: 3),
                                      .glyph(.note, hold, scale: 1.4, y: 0.3, links: 0.6, glow: 0.5, ease: 1.4), .sphere(0.6)], mood: .happy)
+    }
+
+    /// "What did I do today": MORGAN's own dots become the map (topics on a ring, their people and things around them).
+    static func dayMapScene(shape: HoloShape, seconds: Double) -> HoloTrick {
+        let hold = max(4, min(seconds, 12))
+        return make("day_map", [.glyph(.eye, 0.8), .flat(shape, hold, scale: 1.6, y: 0.3, links: 0.7, glow: 0.5, ease: 1.2, sway: 4), .glyph(.list, 1.4), .sphere(0.6)], mood: .proud)
+    }
+
+    /// A day-map sample: the sphere spins up in light yellow, a scanning beam sweeps for a second, "Work log noted."
+    static let workLogYellow = "#FFF3A6"
+    static func workLogScene(announce: Bool) -> HoloTrick {
+        var spin = HoloBeat.sphere(0.6, spin: 3.2, glow: 1.6, brightness: 1.1, ease: 1.4); spin.hex = workLogYellow
+        var beam = HoloBeat.shape(.sweep, 1.0, scale: 1.05, spin: 0.6, links: 0.35, glow: 2.2, brightness: 1.2, ease: 2.2, highlight: true, caption: announce ? "Work log noted." : nil); beam.hex = workLogYellow
+        return make("work_log", [spin, beam, .sphere(0.5).mood(.calm)])
     }
 
     /// Claude's token report: the mascot, two bars (session, week), an hourglass, the number. Warmer as it gets tighter.
@@ -225,6 +239,7 @@ enum HoloActions {
         case "mood_calm", "mood_irritated", "mood_hot", "calmed", "temper_neglect", "hands_off":
             return [.sphere(1.2, spin: 1.2, glow: 1.6, jitter: c == "mood_hot" || c == "hands_off" ? 3 : 1), .text(c == "mood_calm" || c == "calmed" ? "CALM" : c == "mood_irritated" ? "WARM" : "HOT", hold, scale: 1.5, glow: 0.7), S]
         case "no_brain", "error", "clip_empty": return warningFlash(hold)
+        case "day_map": return [.glyph(.eye, 1.0), .flat(.bars([70, 45, 90, 30]), 2.0, scale: 1.3, y: 0.35, links: 0.5, glow: 0.4, sway: 3), .glyph(.list, hold), S]
         case "brief_intro":
             return [.glyph(.sun, 0.8, scale: 1.2, y: -0.7, ease: 1.4), .glyph(.sun, 0.8, scale: 1.2, y: -0.2), .glyph(.sun, 1.4, scale: 1.2, y: 0.35), .glyph(.list, hold), S]
         case "screen_here": return [.glyph(.eye, 1.0), .shape(.sweep, 1.6, scale: 1.0, spin: 0.6, links: 0.3, glow: 0.2, ease: 2.2, highlight: true), .glyph(.eye, max(1, hold - 1)), S]

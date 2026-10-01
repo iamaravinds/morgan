@@ -50,8 +50,11 @@ struct SettingsData: Codable {
 
     // LLM
     var llmProvider = "off"           // off | openai | anthropic
+    var llmAPIKey = ""                // kept here (settings.json is readable only by you), not in the Keychain: no prompts after rebuilds
+    var llmKeyMigrated = false
     var llmBaseURL = "http://localhost:11434/v1"
     var llmModel = "llama3.2"
+    var llmDeepModel = ""             // the heavier model for day-level reasoning (blank = same as llmModel)
     var llmMaxTokens = 800
     var llmTemperature: Double = 0.8
     var llmHistoryTurns = 8
@@ -96,6 +99,7 @@ struct SettingsData: Codable {
     var claudeNotifyWaiting = true    // Claude is asking / needs input
     var claudeNotifyDone = true       // a session finished a turn
     var claudeNagMinutes = 5          // escalate if a session waits on you this long
+    var claudeSystemNotifications = false   // macOS notification banners for Claude sessions (the bubble is enough)
     var claudeCLIPath = ""            // Morgan asks Claude through this `claude` binary (blank = find it)
     var claudeAskFolder = ""          // the project Claude answers from (blank = where Morgan last saw a session)
     var claudeAskContinue = true      // continue that folder's latest conversation, so Claude has context
@@ -105,6 +109,16 @@ struct SettingsData: Codable {
     var screenAwareEnabled = true     // keep a light read of the front app/window for context
     var screenOCR = true              // when scanning, also OCR the region behind the pet (needs Screen Recording)
     var screenChatter = true          // after a while on one screen, one insight about it
+    // Day map: what you are doing, every 30 s, organised into topics
+    var goldfishEnabled = true        // watch the daily apps and build the day map
+    var goldfishIntervalSeconds = 30
+    var goldfishApps = "Slack, Google Chrome, Chrome, Arc, Safari, Warp, Terminal, iTerm, Ghostty, Cursor, Code, Visual Studio Code, Xcode, Zed, IntelliJ, Notion, Figma, Linear"
+    var goldfishLLM = true            // one-line summaries and tags from the LLM (spans of 90 s or more)
+    var goldfishAskedPermission = false
+    var goldfishAnnounce = true       // light-yellow spin, a beam, "Work log noted." on every sample
+    var goldfishInputs = true         // save what you type (focused text fields, via Accessibility), with its surroundings
+    var goldfishAskedAccessibility = false
+    var goldfishClipboard = true      // save what you copy, with the app it came from
     var holoMoodColours = true        // MORGAN's light shifts colour with its mood (blue at rest)
     var screenDwellSeconds = 30       // how long the same window must stay in front first
     var screenInsightMinutes = 10     // at most one insight this often
@@ -152,6 +166,11 @@ final class Settings: ObservableObject {
 
     private init() {
         data = Settings.load()
+        if !data.llmKeyMigrated {                                                    // one last Keychain read, then never again
+            if data.llmAPIKey.isEmpty, let k = Keychain.get("llm_api_key"), !k.isEmpty { data.llmAPIKey = k }
+            data.llmKeyMigrated = true
+            save()                                                                       // property observers don't run in init
+        }
 
     }
 
@@ -173,10 +192,14 @@ final class Settings: ObservableObject {
     private func save() {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let d = try? enc.encode(data) { try? d.write(to: Settings.file, options: .atomic) }
+        if let d = try? enc.encode(data) {
+            try? d.write(to: Settings.file, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Settings.file.path)   // it holds the API key
+        }
     }
 
     var character: PetCharacter { Characters.morgan }
+    var goldfishAppList: [String] { data.goldfishApps.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
     var userName: String { data.userName.isEmpty ? character.callsYou : data.userName }
     var petName: String { data.petName.isEmpty ? "Morgan" : data.petName }
 

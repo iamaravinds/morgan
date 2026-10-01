@@ -28,10 +28,10 @@ enum PIIRedactor {
     ]
     private static let wordRules: [NSRegularExpression] = sensitiveWords.map { rx(#"\b"# + NSRegularExpression.escapedPattern(for: $0) + #"\b"#) }
 
-    /// Mask identifiers inside one string.
-    static func scrub(_ text: String) -> String {
+    /// Mask identifiers inside one string. `keepHandles` leaves @names alone (the day map treats them as people).
+    static func scrub(_ text: String, keepHandles: Bool = false) -> String {
         var s = text
-        for (re, rep) in patterns { s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: rep) }
+        for (re, rep) in patterns where !(keepHandles && rep == "[handle]") { s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: rep) }
         return s
     }
 

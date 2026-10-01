@@ -25,6 +25,11 @@ your test results, Claude's mascot. Plug in a free LLM and it talks back, with a
   asks Claude Code and reads you the answer.
 - **It reads the room.** Thirty seconds on one screen and it has an opinion about it. Names, numbers and identifiers are
   redacted before anything leaves your Mac; private windows aren't read at all.
+- **It understands your day.** Every 30 seconds it reads what you're doing in Slack, the browser, the terminal, the
+  editor and Claude, not just which app is open: the channel and who's in it, the PR, the ticket, the repo you cloned,
+  the command that failed, what you typed and copied. Every node is classified, linked only to what it's really about,
+  and the deep model threads it all into goals: what you were trying to do, how far you got, with whom. A native Day Map
+  window: the memory map as glowing orbs, a narrative of the day, goals, a timeline, and a vector database behind the search. Ask `what did I do today`, or let Claude read it.
 - **It keeps your day.** Reminders in plain English, notes, to-dos, a focus timer that stands guard, a morning brief,
   tech headlines, and a searchable history of everything you two said.
 
@@ -35,7 +40,7 @@ your test results, Claude's mascot. Plug in a free LLM and it talks back, with a
 ./scripts/install.sh      # optional: copy to /Applications so it can launch at login
 ```
 
-Settings → Brain for the LLM (Gemini's free tier works), Settings → General → Dev buddy for the Claude hooks.
+Settings → Brain for the LLM (Anthropic: Claude Sonnet 5 every day, Opus 5.5 as the deep model for the day map; Gemini's free tier also works), Settings → General → Dev buddy for the Claude hooks.
 
 ## Read more
 

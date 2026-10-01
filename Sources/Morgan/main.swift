@@ -87,6 +87,21 @@ if let i = args.firstIndex(of: "--render-journey"), i + 2 < args.count {
     print("journey preview written")
     exit(0)
 }
+if args.contains("--ax-focus") {
+    // Debug: what the typing watcher sees in the focused text field right now (needs Accessibility for this process)
+    print(TypingWatcher.describeFocus())
+    exit(0)
+}
+if args.contains("--daymap-selftest") {
+    // Debug: synthetic Slack / editor / browser / terminal screens through entity extraction, the store, KNN, topics, JSON
+    print(GoldfishStore.selfTest())
+    exit(0)
+}
+if args.contains("--vec-check") {
+    // Debug: is the embedded vector database alive? Prints its version and a nearest-neighbour query over three vectors.
+    print(VectorDB.selfTest())
+    exit(0)
+}
 if let i = args.firstIndex(of: "--render-banner"), i + 1 < args.count {
     // Docs: --render-banner docs/morgan.gif (a seamless turn) or .png (one still)
     MainActor.assumeIsolated { HoloPreview.renderBanner(to: args[i + 1]) }
@@ -119,6 +134,22 @@ if args.contains("--mcp") {
 if args.contains("--validate") {
     MainActor.assumeIsolated { IconRenderer.validateAll() }
     print("all shapes OK")
+    exit(0)
+}
+
+if let i = args.firstIndex(of: "--rpc"), i + 1 < args.count {                 // raw request to the running app: --rpc '{"op":"status"}'
+    let req = (try? JSONSerialization.jsonObject(with: Data(args[i + 1].utf8))) as? [String: Any] ?? [:]
+    guard let op = req["op"] as? String else { print("{\"ok\":false,\"error\":\"op is required\"}"); exit(2) }
+    let ipc = MorganIPC()                                                        // the reply lands on the main queue: call from a worker, spin the loop here
+    var reply: [String: Any]?
+    var done = false
+    DispatchQueue.global().async {
+        reply = ipc.call(op, req.filter { $0.key != "op" }, timeout: 90)
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    let out = reply ?? ["ok": false, "error": "Morgan is not running"]
+    if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) { print(String(data: d, encoding: .utf8)!) }
     exit(0)
 }
 

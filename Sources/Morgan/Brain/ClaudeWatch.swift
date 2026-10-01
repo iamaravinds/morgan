@@ -10,6 +10,8 @@ struct ClaudeEvent {
     var snippet: String     // last thing the assistant said / asked
     var asking: Bool        // it used AskUserQuestion / ExitPlanMode
     var term: String        // TERM_PROGRAM
+    var tty = ""            // the tab's tty, when the hook could tell
+    var prompt = ""         // UserPromptSubmit: the prompt itself
 
     init?(json: String) {
         guard let data = json.data(using: .utf8),
@@ -22,6 +24,8 @@ struct ClaudeEvent {
         snippet = o["snippet"] as? String ?? ""
         asking = o["asking"] as? Bool ?? false
         term = o["term"] as? String ?? ""
+        tty = o["tty"] as? String ?? ""
+        prompt = o["prompt"] as? String ?? ""
     }
 
     var key: String { session.isEmpty ? project + "|" + cwd : session }
@@ -38,6 +42,7 @@ struct ClaudeSession: Identifiable, Hashable {
     var detail: String          // the question / notification / last line
     var asking: Bool
     var updatedAt: Date
+    var tty = ""                // the terminal tab the session runs in
     var waitingSince: Date?     // set while state == .waiting
     var nagged = false          // escalated once already
 
@@ -56,6 +61,8 @@ extension Brain {
         guard settings.data.claudeWatchEnabled, let e = ClaudeEvent(json: json) else { return }
         lastClaudeTerm = e.term
         lastClaudeCwd = e.cwd
+        goldfish.noteClaude(event: e)
+        if !e.tty.isEmpty { lastClaudeTTY = e.tty }
         let now = Date()
 
         // ---- update the session map (the dashboard's model)
@@ -67,6 +74,7 @@ extension Brain {
         var s = claudeSessions[e.key] ?? ClaudeSession(id: e.key, project: e.project, cwd: e.cwd, term: e.term,
                                                        state: .working, detail: "", asking: false, updatedAt: now)
         s.project = e.project; s.cwd = e.cwd; s.term = e.term; s.updatedAt = now
+        if !e.tty.isEmpty { s.tty = e.tty }
         switch e.event {
         case "UserPromptSubmit":
             s.state = .working; s.waitingSince = nil; s.nagged = false
@@ -99,12 +107,12 @@ extension Brain {
     }
 
     private func announce(session s: ClaudeSession, waiting: Bool, escalated: Bool = false) {
-        announceClaude(question: waiting, project: s.project, detail: s.detail, asking: s.asking, escalated: escalated, term: s.term, cwd: s.cwd)
+        announceClaude(question: waiting, project: s.project, detail: s.detail, asking: s.asking, escalated: escalated, term: s.term, cwd: s.cwd, tty: s.tty)
     }
 
     /// Claude reports in, from the hooks or over MCP: the line in the hero's voice, the Claude-shaped scene, a
     /// notification, and a button back to the terminal it came from.
-    func announceClaude(question: Bool, project: String, detail: String, asking: Bool = true, escalated: Bool = false, term: String? = nil, cwd: String = "") {
+    func announceClaude(question: Bool, project: String, detail: String, asking: Bool = true, escalated: Bool = false, term: String? = nil, cwd: String = "", tty: String = "") {
         let termName = term ?? lastClaudeTerm
         let action = "Go to \(Brain.terminalName(termName) ?? "terminal")"
         let vars = ["project": project, "text": detail]
@@ -120,8 +128,12 @@ extension Brain {
         let dur: TimeInterval = question ? 40 : 30
         holoOverride = HoloActions.claudeScene(question: question, seconds: dur)
         lastLineCategory = question ? "claude_question" : "claude_done"
-        say(body, wave: !question, sound: question ? settings.data.reminderSound : "jingle", duration: dur, actionLabel: action) { [weak self] in self?.focusTerminal(term: termName, cwd: cwd) }
-        Notifier.shared.post(title: "Claude · \(project)", body: question ? (asking ? "Asking you a question" : "Needs your attention") : "Finished")
+        let hint = detail                                                        // a finished session is quiet: light, bubble, button
+        say(body, wave: !question, sound: question ? settings.data.reminderSound : nil, duration: dur, actionLabel: action) { [weak self] in
+            guard let self else { return }
+            self.focusTerminal(term: termName, cwd: cwd, tty: tty.isEmpty ? self.lastClaudeTTY : tty, hint: hint)
+        }
+        if settings.data.claudeSystemNotifications { Notifier.shared.post(title: "Claude · \(project)", body: question ? (asking ? "Asking you a question" : "Needs your attention") : "Finished") }
         memory.bump(question ? "claudeWaiting" : "claudeDone")
     }
 
@@ -139,7 +151,7 @@ extension Brain {
         holoOverride = HoloActions.usageScene(session: s, week: w, level: level, seconds: dur)
         lastLineCategory = "claude_usage_\(level)"
         say(body, wave: false, sound: level == "ok" ? settings.data.chatterSound : settings.data.reminderSound, duration: dur)
-        Notifier.shared.post(title: "Claude · tokens", body: "\(s)% of the session · \(w)% of the week · pace \(vars["pace"]!)")
+        if settings.data.claudeSystemNotifications { Notifier.shared.post(title: "Claude · tokens", body: "\(s)% of the session · \(w)% of the week · pace \(vars["pace"]!)") }
         memory.bump("claudeUsage")
     }
 
@@ -185,18 +197,13 @@ extension Brain {
 
     /// Bring the terminal app that runs that session to the front. `open -a` launches and focuses, and works for
     /// terminals with thin AppleScript support (Warp, Ghostty, kitty, …); osascript is a fallback.
-    func focusTerminal(term: String, cwd: String) {
+    /// Bring the session's own terminal tab forward (TerminalFocus: Terminal/iTerm by tty, Warp by walking its tabs).
+    @discardableResult
+    func focusTerminal(term: String, cwd: String, tty: String = "", hint: String = "") -> String {
         pet?.hideBubble()
-        guard let appName = Brain.terminalName(term) else {
-            if !cwd.isEmpty { NSWorkspace.shared.open(URL(fileURLWithPath: cwd)) }
-            return
-        }
-        let open = Process(); open.executableURL = URL(fileURLWithPath: "/usr/bin/open"); open.arguments = ["-a", appName]
-        do { try open.run() } catch {
-            let osa = Process(); osa.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            osa.arguments = ["-e", "tell application \"\(appName)\" to activate"]
-            try? osa.run()
-        }
+        let what = TerminalFocus.focus(TerminalFocus.Target(term: term, cwd: cwd, tty: tty, hint: hint))
+        NSLog("[claude] focus → %@", what)
+        return what
     }
 
     /// Map $TERM_PROGRAM to an app name `open -a` / osascript can bring forward.

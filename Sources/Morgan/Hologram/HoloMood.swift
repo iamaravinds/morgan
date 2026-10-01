@@ -87,7 +87,7 @@ enum HoloMood: String, CaseIterable, Codable {
                  "log_watching", "claude_on", "callback", "focus_status", "break_status": return .curious
             case "snoozed", "late_night", "sleep", "goodnight", "break_start": return .sleepy
             case "goodbye", "temper_neglect", "forgot", "forgot_all", "forgot_none", "log_stopped", "claude_off", "screen_private", "focus_stopped", "break_stopped": return .low
-            case "tips", "help", "trick_intro", "brief_intro", "news", "language", "retired_hero", "spell": return .proud
+            case "tips", "help", "trick_intro", "brief_intro", "news", "language", "retired_hero", "spell", "day_map": return .proud
             case "mood_hot", "temper", "claude_usage_critical": return .angry
             case "claude_usage_ok", "claude_asked": return .happy
             case "claude_usage_warn": return .alert

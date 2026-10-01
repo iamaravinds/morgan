@@ -222,4 +222,4 @@ only a lattice's worth of dots lands, and *Full-screen light* off turns both tri
 
 Route previews: `journey_morgan_up.png` / `_down.png` (`Morgan --render-journey up out.png`).
 
-While parked, the pet is silent: no chatter, scenes or news. The parked state survives relaunch.
+While parked, the pet is silent: no chatter, scenes or news; the day map keeps recording quietly (no flash). The parked state survives relaunch.

@@ -130,6 +130,81 @@ MORGAN flinches and shows the line with an **Explain** button that runs it throu
 resumes on launch if it was on.
 
 
+## Day map
+
+Morgan watches what you are *doing*, not just which app is open, and works out what you were trying to do. Every 30 seconds
+while you are active, if the front app is one of your daily ones (Slack, Chrome, Arc, Safari, the terminals, Cursor, VS Code,
+Xcode… editable in Settings → General → Day map), it reads the window title and, with Screen Recording granted, the text on
+screen, both redacted at the source. The window is then *read* for what that app can tell:
+
+- **Slack**: the channel or DM (the workspace is context, never a hub), the people posting, what you said; bots are tools, not people.
+- **Browsers**: GitHub pull requests, issues and repos; Jira tickets; Google Docs and Notion pages; searches; otherwise the page and its site.
+- **Terminals**: a Claude Code tab (its project or session title), or a shell at a folder with the commands you ran
+  (`git`, `gh repo clone owner/repo`, `swift build`…), and whether errors were on screen.
+- **Editors**: the workspace and the file, with ticket ids in file names.
+- **Claude (the app) and Claude Code**: your prompts, the clearest statement of intent the map ever gets. Claude Code's hooks
+  tell Morgan the project and the prompt directly, so those sessions are mapped even when the terminal shows only a spinner.
+- **Notes, design, mail, calendar**: the document or file.
+
+Every sample folds into the current **activity**: one stretch of doing one thing, identified by what it is (a channel, a page, a
+project), so a tab whose title merely flickers stays one activity, and a new channel or page starts another. Each activity
+gets an **intent** guessed from the app and the words on screen (coding, debugging, building & testing, reviewing, talking,
+researching, writing, planning, designing, with Claude, browsing, ops), a confidence, a project when the window says, and
+**evidence**: the commands, prompts, messages, searches and file names that justify it, kept short and redacted.
+
+Each sample is visible: MORGAN spins up in light yellow, sweeps a scanning beam for a second and says "Work log noted."
+(Settings → General → Day map turns the announcement off; the sampling continues silently.) Every sample also notes the
+frontmost window on each of your other monitors (watched apps only), as context.
+
+**Two models.** When an activity closes, the everyday model (Claude Sonnet 5 by default) gives it a sharper one-line summary,
+confirms or corrects the intent, names the purpose behind it and any people it missed. Every twenty minutes, and whenever the
+dashboard asks, the deep model (Claude Opus 5.5 by default; Settings → Brain → *Deep model*) threads the day's activities into
+**goals**: what you were trying to accomplish, each with a title, a summary of how far it got, its steps, its people, and a
+short **narrative** of the day. Activities are grouped only when they genuinely serve one purpose, even hours apart or across
+apps; anything that fits nowhere is its own goal. Without an LLM the goals are grouped by project and subject with templated
+titles. *Rethink day* in the window's toolbar (or menu → More → *Rethink my day*) runs it again.
+
+**Every node is classified, and only connected when it should be.** The dashboard's graph has goals, activities and the things
+they touched: projects, repos, tickets, pull requests, people, channels, pages, sites, files, documents, searches, commands,
+topics, workspaces and tools. An activity links to a thing with a relation (*with* a person, *about* a ticket, *in* a project,
+*mentions*), things link to each other (a PR to its repo, a ticket to its project, a person to the channel they posted in, a
+page to its site), consecutive activities that share a goal, project or subject are joined as *next steps*, and something copied
+in one place and pasted in another joins the two. Tools, sites and workspaces are **context**: drawn at the edge with faint
+links, never used to route meaning, so a Slack workspace name does not pull everything into one hub.
+
+See it three ways: say `what did I do today` (or `yesterday`, `my day`, `day map`; `sample now` takes a sample immediately) for
+the goals with minutes and an **Open the map** button; open the **Day Map window** (menu → *Open the day map*, or ⌘D from the
+menu): a native window with a sidebar (Overview, Memory map, Goals, Timeline, People, Things, Typed & copied, and the last
+days), the day's narrative and goals with their steps, the **memory map** (goals and the things of the day as glowing orbs in
+Morgan's blue, hazes around each cluster, lines for the relations; drag to move, scroll to zoom, double-click to fit, a switch
+to show the activities too), a Swift Charts timeline with a row per goal coloured by intent, tables of people and things, and an
+**inspector** that shows everything the map knows about whatever you click (an activity's evidence and what you typed there, a
+goal's activities, a thing's relations); the toolbar search asks the vector database; or let Claude read it through the `morgan_day` tool or the `morgan://day` resource. Days are
+browsable back to 90 days ("when did I work on the SDK fallback?" in the search field finds the activity and the day).
+
+**A vector database.** Every activity's embedding lives in `sqlite-vec`, a vector database engine compiled into Morgan (no
+server, no Python), with true nearest-neighbour queries, behind the window's search and Claude's `morgan_recall` tool.
+
+**What you type, and what you copy.** Beyond the 30-second samples, Morgan watches the focused text field of the front app
+through the Accessibility API, once a second while you are active: the Slack composer, Claude's prompt box, the browser's
+address bar and search boxes, any text field in any app. When you pause, submit (the field empties) or move on, the text is
+saved with what was around it (the field's label, the window, the page URL, the app) and joins the activity it happened in as
+evidence; a longer version of the same text replaces the earlier save. Every clipboard change with text is saved too, as
+"copied". Secure fields and anything labelled password, code, card or key are never read; a lone run of letters and digits
+that looks like a token is skipped; Claude Code's own footer lines are ignored; emails, phone numbers and ids are scrubbed;
+`@handles` are kept, because they are people. Needs Accessibility for Morgan (Settings → General → Day map → Grant).
+
+**Re-reading the past.** After Morgan learns to read a window better, `Morgan --rpc '{"op":"daymap.rebuild"}'` re-reads every
+recorded activity with the current readers, merges fragments, drops entities nothing points at and threads today again.
+
+What is stored (`~/Library/Application Support/Morgan/daymap.sqlite`, readable only by you): per activity the app, window
+title, identity, label, summary, intent, project, confidence, evidence lines and embedding; per sample the app and title; the
+entities (people's names as they appear, channels, projects, repos, tickets, PRs, pages, files, searches, commands) with
+their relations to activities and to each other; the goals and narrative per day; what you typed and copied, with its field,
+window and page. Never the raw screen text, never secure fields, never emails, phone numbers or ids. Sign-in, banking and
+password windows are never read. Turn it off in Settings → General → Day map. A short `daymap.log` beside the database
+records each sample, each activity, and what the models said, for when the map looks empty.
+
 ## Screen awareness
 
 Morgan knows which app and window is in front (light context for chat, refreshed every 30 s), and can read the screen:
@@ -234,5 +309,5 @@ Replies are capped at ~300 tokens and the pet only sends the last 8 exchanges, s
 ```
 ~/Library/Application Support/Morgan/settings.json
 ~/Library/Application Support/Morgan/memory.json     # facts, reminders, chat history
-Keychain: com.aravind.morgan / llm_api_key
+settings.json also holds the LLM API key (file mode 600); the Keychain is no longer used, so rebuilds don't prompt
 ```

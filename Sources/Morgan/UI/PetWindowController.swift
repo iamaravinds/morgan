@@ -640,28 +640,7 @@ final class PetWindowController {
 
     private func showMenu(_ event: NSEvent) {
         let menu = NSMenu()
-        let pet = settings.petName
-        menu.addItem(ClosureMenuItem("Talk to \(pet)…") { [weak self] in self?.openChat() })
-        menu.addItem(ClosureMenuItem("Remember something…") { [weak self] in self?.openChat(prefill: "remember ") })
-        menu.addItem(ClosureMenuItem("Remind me…") { [weak self] in self?.openChat(prefill: "remind me to ") })
-        menu.addItem(ClosureMenuItem("Say something") { [weak self] in self?.brain?.sayRandom() })
-        menu.addItem(ClosureMenuItem("Do a trick") { [weak self] in self?.brain?.playTrick(nil) })
-        menu.addItem(ClosureMenuItem("Tech news") { [weak self] in self?.brain?.openNewsPanel() })
-        menu.addItem(ClosureMenuItem("Chat history…") { [weak self] in self?.brain?.openHistory() })
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem("Go home (to the notch)") { [weak self] in self?.brain?.goHome() })
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem("What do you remember?") { [weak self] in self?.brain?.handleInput("what do you remember") })
-        menu.addItem(ClosureMenuItem("Reminders") { [weak self] in self?.brain?.handleInput("reminders") })
-        menu.addItem(.separator())
-        let mute = ClosureMenuItem("Trick sounds") { [weak self] in self?.settings.data.trickSounds.toggle() }
-        mute.state = settings.data.trickSounds ? .on : .off
-        menu.addItem(mute)
-        menu.addItem(ClosureMenuItem("Quiet for 1 hour") { [weak self] in self?.brain?.snooze(minutes: 60) })
-        menu.addItem(ClosureMenuItem("Hide for 1 hour") { [weak self] in self?.brain?.hide(minutes: 60) })
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem("Settings…", key: ",") { (NSApp.delegate as? AppDelegate)?.openSettings() })
-        menu.addItem(ClosureMenuItem("Quit \(pet)", key: "q") { NSApp.terminate(nil) })
+        if let app = NSApp.delegate as? AppDelegate { MorganMenu.fill(menu, app: app) }
         NSMenu.popUpContextMenu(menu, with: event, for: container)
     }
 }

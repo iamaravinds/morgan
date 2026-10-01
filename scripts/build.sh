@@ -54,5 +54,12 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-codesign --force --deep --sign - "$APP" 2>/dev/null || true
+# Sign with a stable identity when one exists ("Morgan Dev", a self-signed code-signing certificate in the login keychain;
+# see docs/DEVELOPMENT.md). macOS ties Screen Recording and the other privacy grants to the app's code identity: an
+# ad-hoc signature changes with every build and silently breaks the grant, a certificate keeps it across rebuilds.
+if security find-identity -v -p codesigning 2>/dev/null | grep -q '"Morgan Dev"'; then
+  codesign --force --deep --sign "Morgan Dev" --identifier com.aravind.morgan "$APP" 2>/dev/null || codesign --force --deep --sign - "$APP" 2>/dev/null || true
+else
+  codesign --force --deep --sign - "$APP" 2>/dev/null || true
+fi
 echo "✅ Built $APP"

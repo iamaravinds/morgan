@@ -121,12 +121,36 @@ private struct GeneralTab: View {
                 Toggle("  · when one finishes", isOn: $settings.data.claudeNotifyDone).disabled(!settings.data.claudeWatchEnabled)
                 Toggle("  · when one is waiting / asking", isOn: $settings.data.claudeNotifyWaiting).disabled(!settings.data.claudeWatchEnabled)
                 Stepper("  · nag again after \(settings.data.claudeNagMinutes) min waiting", value: $settings.data.claudeNagMinutes, in: 1...60).disabled(!settings.data.claudeWatchEnabled)
+                Toggle("  · also post macOS notification banners", isOn: $settings.data.claudeSystemNotifications).disabled(!settings.data.claudeWatchEnabled)
                 Text("Ask Claude from Morgan: say “ask claude …” or “claude, …”. Runs `claude -p` in the folder Morgan last saw a session in.").font(.caption).foregroundStyle(.secondary)
                 TextField("claude command (blank = find it: ~/.local/bin, Homebrew, PATH)", text: $settings.data.claudeCLIPath)
                 TextField("Project folder Claude answers from (blank = last seen)", text: $settings.data.claudeAskFolder)
                 Toggle("Continue that folder's latest conversation (Claude keeps its context)", isOn: $settings.data.claudeAskContinue)
                 TextField("Tools Claude may use while answering", text: $settings.data.claudeAskTools)
                 Text("Run scripts/install-claude-hooks.sh once to wire Claude's hooks. Say “claude sessions” for the dashboard. Morgan tells you what a session is asking and jumps you to its terminal.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Day map") {
+                Toggle("Watch what I do in my daily apps and build a day map", isOn: $settings.data.goldfishEnabled)
+                HStack {
+                    Text("A sample every")
+                    TextField("", value: $settings.data.goldfishIntervalSeconds, format: .number).frame(width: 50)
+                    Text("seconds while active")
+                }.disabled(!settings.data.goldfishEnabled)
+                TextField("Apps to watch (comma separated; matched by name)", text: $settings.data.goldfishApps).disabled(!settings.data.goldfishEnabled)
+                Toggle("Let the models summarise each activity (everyday model) and thread the day into goals (deep model)", isOn: $settings.data.goldfishLLM).disabled(!settings.data.goldfishEnabled)
+                Toggle("Spin up in light yellow, beam for a second and say “Work log noted.” on every sample", isOn: $settings.data.goldfishAnnounce).disabled(!settings.data.goldfishEnabled)
+                Toggle("Save what I type, anywhere (Slack, Claude, browser address bar and search boxes, any text field), with what is around it", isOn: $settings.data.goldfishInputs).disabled(!settings.data.goldfishEnabled)
+                Toggle("Save what I copy (clipboard text, with the app it came from; never anything that looks like a key or password)", isOn: $settings.data.goldfishClipboard).disabled(!settings.data.goldfishEnabled)
+                HStack {
+                    Button("Grant Accessibility…") { TypingWatcher.requestTrust() }
+                    Text(TypingWatcher.trusted ? "Accessibility: granted" : "Accessibility: not granted (needed to read text fields)").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Open the day map") { (NSApp.delegate as? AppDelegate)?.openDayMap() }
+                    Button("Grant Screen Recording…") { CGRequestScreenCaptureAccess() }
+                    Text(ScreenContext.hasCapturePermission() ? "Screen Recording: granted" : "Screen Recording: not granted (titles and text stay empty)").font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Stored: app, window title, a one-line summary, tags, keywords and an embedding per activity; the people and things seen; what you typed with its field, window and page. Never the raw screen text, never password or code fields, and emails, phone numbers and ids are scrubbed. Say “what did I do today”.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Screen awareness") {
                 Toggle("Know which app and window is in front (context for chat)", isOn: $settings.data.screenAwareEnabled)
@@ -336,7 +360,6 @@ private struct SoundsTab: View {
 private struct BrainTab: View {
     @ObservedObject var settings: Settings
     unowned let brain: Brain
-    @State private var apiKey: String = Keychain.get("llm_api_key") ?? ""
     @State private var testResult = ""
     @State private var testing = false
 
@@ -347,7 +370,7 @@ private struct BrainTab: View {
         Quick(id: "Groq", provider: "openai", url: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant", note: "Free tier, very fast. Key from console.groq.com"),
         Quick(id: "OpenRouter", provider: "openai", url: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.2-3b-instruct:free", note: "Many free ':free' models."),
         Quick(id: "Gemini", provider: "gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash", note: "Gemini 3.8 Flash, native API. Key from aistudio.google.com → paste below."),
-        Quick(id: "Anthropic", provider: "anthropic", url: "https://api.anthropic.com", model: "claude-haiku-4-5", note: "Cheapest Claude ($1/$5 per MTok). claude-opus-5 for best quality."),
+        Quick(id: "Anthropic", provider: "anthropic", url: "https://api.anthropic.com", model: "claude-sonnet-5", note: "Claude Sonnet 5 for everyday replies; Opus 5.5 as the deep model for the day map's reasoning. Key from console.anthropic.com → paste below."),
     ]
 
     var body: some View {
@@ -368,6 +391,7 @@ private struct BrainTab: View {
                             settings.data.llmProvider = q.provider
                             settings.data.llmBaseURL = q.url
                             settings.data.llmModel = q.model
+                            settings.data.llmDeepModel = q.provider == "anthropic" ? "claude-opus-5-5" : ""
                             testResult = q.note
                         }
                     }
@@ -375,8 +399,7 @@ private struct BrainTab: View {
             }
             Section("Connection") {
                 TextField("Base URL", text: $settings.data.llmBaseURL)
-                SecureField("API key (stored in Keychain; blank for Ollama)", text: $apiKey)
-                    .onChange(of: apiKey) { _, v in Keychain.set("llm_api_key", v) }
+                SecureField("API key (kept in settings.json, readable only by you; blank for Ollama)", text: $settings.data.llmAPIKey)
                 HStack {
                     TextField("Model", text: $settings.data.llmModel)
                     Menu("Pick…") {
@@ -386,13 +409,14 @@ private struct BrainTab: View {
                             }
                         }
                         Section("Anthropic") {
-                            ForEach(["claude-haiku-4-5", "claude-sonnet-5", "claude-opus-5"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
+                            ForEach(["claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
                         }
                         Section("Groq / OpenRouter / Ollama") {
                             ForEach(["llama-3.1-8b-instant", "meta-llama/llama-3.2-3b-instruct:free", "llama3.2"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
                         }
                     }.frame(width: 90)
                 }
+                TextField("Deep model for the day map's intentions and workflows (blank = same model)", text: $settings.data.llmDeepModel)
                 HStack {
                     Text("Max tokens")
                     TextField("", value: $settings.data.llmMaxTokens, format: .number).frame(width: 70)

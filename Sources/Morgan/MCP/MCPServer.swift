@@ -125,6 +125,33 @@ final class MorganIPC {
 // MARK: - Morgan's files (reads that work with the app closed)
 
 enum MorganFiles {
+    /// Nearest activities to a question, from the vector table (works with the app closed).
+    static func recall(_ query: String, k: Int) -> String {
+        guard !query.isEmpty else { return "query is required" }
+        guard FileManager.default.fileExists(atPath: GoldfishStore.file.path), let store = GoldfishStore(readOnly: true) else { return "No day map yet." }
+        let v = GoldfishText.embed(query)
+        let hits = store.nearestSpans(v, k: max(1, min(25, k)))
+        let typed = store.nearestInputs(v, k: max(1, min(10, k)))
+        guard !hits.isEmpty || !typed.isEmpty else { return store.vecOK ? "Nothing close to that in the day map." : "The vector engine isn't available in this build." }
+        let f = DateFormatter(); f.dateFormat = "EEE d MMM HH:mm"
+        let typedLines = typed.compactMap { hit -> String? in
+            guard let i = store.input(hit.0) else { return nil }
+            return "\(f.string(from: Date(timeIntervalSince1970: i.ts))) · typed in \(i.app) (\(i.field))\(i.url.isEmpty ? "" : " · \(i.url.prefix(50))"): \(i.text.prefix(160))" + String(format: " · d=%.2f", hit.1)
+        }
+        return (typedLines.isEmpty ? "" : "Typed:\n" + typedLines.joined(separator: "\n") + "\n\nActivities:\n") + hits.compactMap { hit -> String? in
+            guard let sp = store.span(hit.0) else { return nil }
+            let people = store.entityRows(from: sp.start, to: sp.end + 1).filter { $0.kind == .person && $0.links.contains { $0.span == sp.id } }.map(\.name)
+            return "\(f.string(from: Date(timeIntervalSince1970: sp.start))) · \(sp.app) · \(sp.summary.isEmpty ? sp.label : sp.summary) · \(sp.intentValue.label.lowercased())\(sp.project.isEmpty ? "" : " · \(sp.project)") (\(GoldfishReport.mins(sp.minutes)))" + (people.isEmpty ? "" : " · with \(people.joined(separator: ", "))") + String(format: " · d=%.2f", hit.1)
+        }.joined(separator: "\n")
+    }
+    /// The day map as text, straight from the store (works with the app closed).
+    static func day(_ spec: String) -> String {
+        var date = Date()
+        if spec == "yesterday" { date = Calendar.current.date(byAdding: .day, value: -1, to: Date())! }
+        else if let d = GoldfishReport.dayFormat.date(from: spec) { date = d }
+        guard FileManager.default.fileExists(atPath: GoldfishStore.file.path), let store = GoldfishStore(readOnly: true) else { return "No day map yet (nothing recorded)." }
+        return GoldfishReport.graph(for: date, store: store).text()
+    }
     static func memory() -> MemoryData? {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
         return (try? Data(contentsOf: MemoryStore.file)).flatMap { try? dec.decode(MemoryData.self, from: $0) }
@@ -294,6 +321,14 @@ enum MCPTools {
             let t = str(a, "question"); guard !t.isEmpty else { return err("question is required") }
             return act(ipc, "claude.question", ["text": t, "project": str(a, "project"), "term": str(a, "terminal")]) { _ in "Asked on screen." }
         },
+        MCPTool(name: "morgan_day", description: "What the user has been doing today (or on a date): Morgan reads their daily apps every 30 s, classifies every activity (intent, project, what it was about, who with) and the deep model threads the day into goals. Returns the narrative, the goals with steps and people, the people and things of the day, and what was typed or copied. Use it to pick up context (\"what were you doing this morning?\"), draft a standup, or answer \"what did I do today\". Works with the app closed.",
+                properties: ["date": s("yyyy-MM-dd, or 'yesterday'; default today")], required: []) { a, _ in
+            ok(MorganFiles.day(str(a, "date")))
+        },
+        MCPTool(name: "morgan_recall", description: "Ask the day map a question (\"when did I last work on the SDK fallback?\", \"what did I ask Claude about embeddings?\", \"what did I search for yesterday?\"): a nearest-neighbour search over every recorded activity and typed input in Morgan's embedded vector database. Returns the closest activities with time, app, summary, intent, project and people. Works with the app closed.",
+                properties: ["query": s("What to look for"), "k": n("How many results (default 8)")], required: ["query"]) { a, _ in
+            ok(MorganFiles.recall(str(a, "query"), k: Int((a["k"] as? NSNumber)?.intValue ?? 8)))
+        },
         MCPTool(name: "morgan_home", description: "Send Morgan to the notch (quiet, hidden) or bring it back.", properties: ["action": ["type": "string", "enum": ["go", "back"], "description": "go = park in the notch, back = return"]], required: ["action"]) { a, ipc in
             act(ipc, "home", ["action": str(a, "action")]) { _ in str(a, "action") == "back" ? "Coming back." : "Going home." }
         },
@@ -310,5 +345,6 @@ enum MCPResources {
         MCPResource(uri: "morgan://reminders", name: "Reminders", description: "Pending reminders with their times.") { MorganFiles.reminders() },
         MCPResource(uri: "morgan://memories", name: "Memories", description: "Facts the user asked Morgan to remember.") { MorganFiles.memories() },
         MCPResource(uri: "morgan://inbox", name: "Inbox notes", description: "inbox.md, the quick-capture log.") { MorganFiles.inbox() },
+        MCPResource(uri: "morgan://day", name: "Today's day map", description: "What the user has been doing today, by topic, from the day map.") { MorganFiles.day("") },
     ]
 }

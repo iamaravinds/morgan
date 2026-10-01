@@ -25,6 +25,8 @@ claude mcp add --scope user morgan -- "$PWD/scripts/morgan-mcp"     # Claude Cod
 | `morgan_note` | quick capture into `inbox.md` |
 | `morgan_notify` | report ok / fail: bubble + notification + MORGAN's reaction (same as `morgan-notify`) |
 | `morgan_focus` · `morgan_focus_stop` | focus blocks |
+| `morgan_day` | What the user did today (or on a date): the day map as a narrative and goals (what they were trying to do), each with intent, project, steps, people and activities; then people, things, and what was typed or copied. Also `morgan://day`. Works with the app closed. |
+| `morgan_recall` | Ask the day map a question: nearest-neighbour search over every activity's embedding (and what was typed) in Morgan's embedded vector database; returns the closest activities with time, app, summary, intent, project and people. Works with the app closed. |
 | `morgan_claude_usage` | Claude reports its token pace: percent of the session and the week left, how fast it's going. Morgan says it with attitude (mascot, session/week bars, hourglass, the number; amber under 40%, red under 15%, temper rises). |
 | `morgan_claude_done` · `morgan_claude_question` | Claude reports a finished job or asks the user something: Claude-shaped animation, MORGAN's line, a notification, a Go-to-terminal button |
 | `morgan_draw` | Claude draws in MORGAN's light: keyframes of dot positions (or text, or a named shape), per-frame hold, caption, colour and sound; on the pet or across the whole screen. See *Drawing over MCP* below the table. |
@@ -83,3 +85,12 @@ that terminal. It uses Claude Code's own Stop and Notification hooks, so no tran
 - **Idle nag:** if a session sits waiting on you past a threshold (Settings, default 5 min) Morgan escalates with a second nudge
   ("Still waiting: <project> …"). The hooks track the full lifecycle (prompt → working → waiting → finished → ended).
 - Toggle finished-vs-waiting notifications separately in Settings. `stop watching claude` turns it off.
+
+## Finishing quietly, and landing on the right tab
+
+A finished session makes no sound and posts no macOS notification banner: the bubble, the light and the **Go to terminal**
+button are the announcement (a *question* still chimes; Settings → Dev buddy has a toggle if you want banners too). The
+button brings forward the session's own tab, not just the app. Terminal.app and iTerm2 select the tab by its tty, which the
+hook now sends. Warp exposes no tabs to scripts or Accessibility, so Morgan walks Warp's tabs with its own *Show Next Tab*
+until the front tab shows the session's project folder, Claude's ✳ title or the words it last said, and stops back where it
+started if nothing matches.

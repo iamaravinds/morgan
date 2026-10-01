@@ -81,6 +81,27 @@ enum ScreenContext {
         return nil
     }
 
+    /// The topmost normal window on each display (owner, title, bounds), for what is on the other monitors while you
+    /// work. Global CG coordinates (top-left of the main display), so every screen is covered.
+    static func topWindowPerDisplay(excludingPID pid: pid_t) -> [(owner: String, title: String, bounds: CGRect)] {
+        guard let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let mainH = NSScreen.screens.first?.frame.height ?? 0
+        let displays = NSScreen.screens.map { CGRect(x: $0.frame.minX, y: mainH - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
+        var out: [(owner: String, title: String, bounds: CGRect)] = []
+        var taken = Set<Int>()
+        for w in infos {
+            guard (w[kCGWindowLayer as String] as? Int ?? 0) == 0, pid_t(w[kCGWindowOwnerPID as String] as? Int ?? 0) != pid,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat], let x = b["X"], let y = b["Y"], let width = b["Width"], let height = b["Height"],
+                  width > 200, height > 120 else { continue }
+            let r = CGRect(x: x, y: y, width: width, height: height)
+            guard let d = displays.indices.first(where: { !taken.contains($0) && displays[$0].intersects(r) }) else { continue }
+            taken.insert(d)
+            out.append((w[kCGWindowOwnerName as String] as? String ?? "", w[kCGWindowName as String] as? String ?? "", r))
+            if taken.count == displays.count { break }
+        }
+        return out
+    }
+
     /// Capture a window's area and read its text, redacted. Pure CoreGraphics + Vision: safe off the main thread.
     static func readText(in rect: CGRect, belowWindow: CGWindowID) -> [String] {
         guard let img = capture(rect, belowWindow: belowWindow) else { return [] }

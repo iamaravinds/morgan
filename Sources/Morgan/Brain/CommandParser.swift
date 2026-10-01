@@ -50,6 +50,8 @@ enum Command {
     case temper(Double?)          // nil = report the mood, >0 heat up, <0 cool down
     case fullScreen(Bool)         // allow / forbid the full-screen light effects
     case askClaude(String)        // Morgan asks Claude Code (headless) and shows the answer
+    case dayMap(String)           // "today" | "yesterday": what Goldfish saw you doing
+    case goldfishNow              // take one day-map sample right now
     case freeText(String)
 }
 
@@ -85,6 +87,9 @@ enum CommandParser {
         if matches(lower, "^(?:regex(?: for)?(?: (?:the )?(?:clipboard|clip|this|that))?|make (?:a|me a) regex|regex it)$") { return .clip(.regex) }
         if let g = match(text, "^(?:clip|clipboard|with (?:the )?clipboard|on (?:the )?clipboard)[:,]? (.+)$") { return .clip(.custom(g[1])) }
         // temper
+        if matches(lower, "^(?:what did i do(?: today)?|what have i (?:been doing|done)(?: today)?|my day|today'?s work|day map|goldfish|what was i doing|show (?:me )?(?:the |my )?day(?: map)?)$") { return .dayMap("today") }
+        if matches(lower, "^(?:what did i do yesterday|yesterday'?s work|day map yesterday)$") { return .dayMap("yesterday") }
+        if matches(lower, "^(?:goldfish now|sample now|look now|take a sample)$") { return .goldfishNow }
         if let g = match(text, "^(?i:(?:ask|tell|check with|go ask) claude(?: to)?[:,]?\\s+)(.+)$") { return .askClaude(g[1]) }
         if let g = match(text, "^(?i:(?:hey |ok |yo )?claude[:,]\\s+)(.+)$") { return .askClaude(g[1]) }
         if matches(lower, "^(?:what did claude do(?: today| last| in the last session)?|claude,? what did you do|claude status)$") { return .askClaude("In three short lines, what did you do in your most recent session in this folder, and is anything left unfinished?") }

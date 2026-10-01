@@ -699,6 +699,19 @@ enum DefaultPresets {
         "No `claude` command on this Mac. Install Claude Code; then we can talk about it.",
         "I'd ask Claude, but there is no Claude here to ask. Settings → Dev buddy → claude command."
       ],
+      "day_map_intro": [
+        "Your day, as I saw it.",
+        "I was watching. Here is what you actually did.",
+        "The record, since you asked."
+      ],
+      "day_map_empty": [
+        "Nothing on the map yet today. Do something in one of your apps and give me thirty seconds.",
+        "The day map is blank so far. I only draw what I see, and I have seen nothing worth a dot."
+      ],
+      "day_map_noperm": [
+        "Nothing recorded. Screen Recording is off for me, so I see app names and little else. System Settings → Privacy & Security.",
+        "The day map is blank. Give me Screen Recording and something to look at."
+      ],
             "claude_usage_ok": [
         "Claude reports {session}% of the session left and {week}% of the week. Pace: {pace}. Sustainable. For once.",
         "Token budget: {session}% session, {week}% week. You're fine. Don't get creative.",
