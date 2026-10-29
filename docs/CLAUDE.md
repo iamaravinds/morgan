@@ -38,9 +38,12 @@ claude mcp add --scope user morgan -- "$PWD/scripts/morgan-mcp"     # Claude Cod
 
 Resources: `morgan://todos`, `morgan://reminders`, `morgan://memories`, `morgan://inbox`, `morgan://day`, `morgan://week`, `morgan://month`, `morgan://days`, `morgan://agenda`, `morgan://usage`; templates `morgan://report/{period}[/{section}]`, `morgan://day/{date}`, `morgan://entity/{name}`, `morgan://activities/{period}` (add `.json` for JSON). The same reports answer `Morgan --rpc '{"op":"daymap.report", …}'` with the same arguments plus `what` = report | entity | activities.
 
-Under the hood the server posts `com.aravind.morgan.rpc` (`{"op": …}` JSON) and the app answers on
-`com.aravind.morgan.rpc.reply` with what it said, so any script can drive the pet the same way
-(`Brain/RemoteControl.swift`).
+Under the hood the server sends `{"op": …}` JSON to the app's local Mach message port (`com.aravind.morgan.port`) and gets
+the answer back in the same call; distributed notifications (`com.aravind.morgan.rpc` / `.rpc.reply`) remain as the
+fallback for an app without the port. `Morgan --rpc '{"op": …}'` drives the pet the same way from any script; the ops are
+listed in [DEVELOPMENT.md](DEVELOPMENT.md). The `morgan_claude_done` and `morgan_claude_question` tools fill in the terminal,
+the tab and the folder from the MCP server's own environment, so the button back to the terminal works even when Claude does
+not pass them.
 
 
 **Drawing over MCP.** `morgan_draw` turns the lattice into whatever Claude sends. A call is a list of keyframes; each
@@ -78,11 +81,12 @@ too: `Morgan --send "ask claude why does build.sh fall back to the 26.5 SDK"`.
 Morgan can tell you when any **Claude Code** session finishes or is waiting on you, show what it's asking, and jump you back to
 that terminal. It uses Claude Code's own Stop and Notification hooks, so no transcript polling.
 
-- **Setup (once):** `scripts/install-claude-hooks.sh` wires the two hooks into `~/.claude/settings.json` (backs it up first;
-  `install-claude-hooks.sh uninstall` reverts). Then say `watch claude` in Morgan (or Settings → General → Dev buddy).
-- **What you get:** when a session ends, a bubble + notification "Claude finished in <project>" with the last thing it said.
-  When it's waiting or asking, "Claude in <project> is asking you a question" with the question quoted. Each has a **Go to <terminal>**
-  button that activates the terminal app the session runs in (Terminal, iTerm, Warp, VS Code, Ghostty, WezTerm, kitty, …).
+- **Setup (once):** `scripts/install-claude-hooks.sh` wires four hooks into `~/.claude/settings.json` (Stop, Notification,
+  UserPromptSubmit, SessionEnd; it backs the file up first and `install-claude-hooks.sh uninstall` reverts). The prompt hook
+  feeds the day map; the others drive the announcements. Then say `watch claude` in Morgan (or Settings → General → Dev buddy).
+- **What you get:** when a session ends, a bubble "Claude finished in <project>" with the last thing it said, no sound and no
+  macOS banner unless you turn them on. When it is waiting or asking, "Claude in <project> is asking you a question" with the
+  question quoted, with a chime. Each has a **Go to <terminal>** button that lands on the session's own tab (see below).
 - **Dashboard:** say `claude sessions` (or `sessions`) for a live glass panel of every tracked session — working ⏳, waiting ❓/⚠️,
   or idle ✓ — sorted so anything waiting on you is at the top, with the question shown and a click to jump to its terminal. The
   Dev buddy menu shows the waiting count.
@@ -95,6 +99,9 @@ that terminal. It uses Claude Code's own Stop and Notification hooks, so no tran
 A finished session makes no sound and posts no macOS notification banner: the bubble, the light and the **Go to terminal**
 button are the announcement (a *question* still chimes; Settings → Dev buddy has a toggle if you want banners too). The
 button brings forward the session's own tab, not just the app. Terminal.app and iTerm2 select the tab by its tty, which the
-hook now sends. Warp exposes no tabs to scripts or Accessibility, so Morgan walks Warp's tabs with its own *Show Next Tab*
-until the front tab shows the session's project folder, Claude's ✳ title or the words it last said, and stops back where it
-started if nothing matches.
+hook sends. Warp exposes nothing of its windows or menus through Accessibility, so Morgan reads Warp's window title from the
+window server (Claude Code titles the tab with the project) and steps through the tabs with Warp's own shortcut (⌘⇧], then
+⌘` for the next window) until the title names the project, stopping back where it started if nothing matches. A session
+that never said which terminal it ran in goes to the last terminal Claude was seen in, else to the running terminal whose
+window names the project. The Finder is never opened. `Morgan --rpc '{"op":"claude.focus","dry":true,"term":"WarpTerminal",
+"cwd":"…"}'` reports what the walker sees without pressing anything.

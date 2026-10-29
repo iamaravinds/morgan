@@ -1,54 +1,53 @@
 # MORGAN
 
-**M**achine-**O**ptimised **R**easoning, **G**uidance **A**nd **N**agging.
+**A personal assistant for your Mac that really does things for you.**
 
 <p align="center"><img src="docs/morgan.gif" width="900" alt="MORGAN: a rotating sphere of blue light"></p>
 
-A hologram that lives on your Mac desktop. Two hundred and thirty-six points of blue light, linked into a slowly turning
-sphere that floats over every window, remembers what you tell it, nags you to drink water, spits facts, mocks your tab
-count, acts out movie lines, and turns into whatever the moment needs: a Möbius strip, Thor's hammer, a bar chart of
-your test results, Claude's mascot. Plug in a free LLM and it talks back, with an ego. Native Swift, no Xcode, no App Store.
+MORGAN is a hologram of 236 points of blue light that lives on your desktop. It watches the apps you allow, understands
+what you were doing and with whom, and turns that into a map of your day, an agenda, and reminders that arrive at the
+right moment. It works alongside Claude Code, has a temper and a repertoire, and keeps everything it learns on your Mac.
+Native Swift, no Xcode, no App Store, free.
 
 ## What it does
 
-- **It has a face made of maths.** A Fibonacci lattice, bloom, depth, a lit core, drawn at display rate. Every shape it
-  takes is the same dots rearranging: 3D props, a posable figure, formulas spelled in light.
-- **It changes colour with its mood.** Blue at rest. Mint when something went right, gold when it's showing off, violet
-  when it thinks, amber when it needs you, orange-red when its temper goes. It always comes back to blue.
-- **It performs.** Twenty-five set pieces in a shuffled deck: Euler on a unit circle, a tesseract turning in four
-  dimensions, the arc reactor, the Bifrost in every colour it owns, its own Age-of-Ultron origin story. Plus 58 movie
-  lines, acted out, never quoted.
-- **It nags with style.** Water, stretch, posture, eyes, stand up. Ignore it and the light warms up and the lines get
-  shorter. Answer it and it cools down. Two nags take the whole screen.
-- **It works with Claude, both ways.** Claude Code reaches it over MCP: every report the day map can write (a day, a week, a month, all time, one person or thing), to-dos, reminders, notes, a word in your ear
-  when a session finishes or needs you, its token pace, and drawings of what it's doing. Say `ask claude …` and Morgan
-  asks Claude Code and reads you the answer.
-- **It reads the room.** Thirty seconds on one screen and it has an opinion about it. Names, numbers and identifiers are
-  redacted before anything leaves your Mac; private windows aren't read at all.
-- **It understands your day.** Every 30 seconds it reads what you're doing in Slack, the browser, the terminal, the
-  editor and Claude, not just which app is open: the channel and who's in it, the PR, the ticket, the repo you cloned,
-  the command that failed, what you typed and copied. Every node is classified, linked only to what it's really about,
-  and the deep model threads it all into goals: what you were trying to do, how far you got, with whom. A native window:
-  the memory map in 3D as glowing spheres you can orbit, a narrative of the day, goals with the why behind them, a timeline, and a
-  vector database behind the search. Ask `what did I do today`, or let Claude read it.
-- **It keeps your day.** Reminders in plain English, notes, to-dos, a focus timer that stands guard, a morning brief,
-  tech headlines, and a searchable history of everything you two said.
+| | |
+|---|---|
+| **Keeps your day** | Every 30 seconds it reads the window in front of you, in the apps you choose, and records a stretch of work as *actions on entities*: the person you messaged, the ticket, the pull request, the repo, the file. Two models (an everyday one and a deeper one, with your own key) name the actions and thread the day into goals with the why behind them. |
+| **The mind map** | People and the tools you worked in are nodes; the lines are what you did with whom and where. Click a node for its whole timeline, across all time. Day, week, month or all time are filters on one map. An *Everything* switch adds tickets, pages, files and topics. 2D or 3D. |
+| **Reminds you** | Plain-English reminders, repeats, snooze. Reminders picked out of the messages you send ("I'll share the PR by 3"). Health nags for water, stretch, eyes, posture. A drink-water light show over the screen that never interrupts a meeting. An agenda inferred from everything recorded. |
+| **Works with Claude** | Claude Code's hooks tell MORGAN when a session finishes or needs you; the bubble's button lands on the exact terminal tab. Over MCP, Claude reads your day, week, month, anyone's history and your agenda, and hands MORGAN to-dos, reminders, notes and drawings. |
+| **Has a face made of maths** | Set pieces, movie lines, formulas spelled in light, drawings Claude sends, full-screen journeys to the notch and back. Blue at rest; the light follows its mood and its temper. |
+| **Keeps it private** | No servers, no accounts, no analytics. One SQLite file in your Library folder. Redaction before anything reaches a model. Retention and archives you control. Delete one folder and everything is gone. |
 
 ## Get it running
 
-There is a disk image for people who just want the app (`scripts/make-dmg.sh` makes it, `scripts/release.sh` publishes it) and a product page in `site/` with the install guide. From source:
-
+Requirements: macOS 14 or later, Apple silicon, the Xcode Command Line Tools (no Xcode needed).
 
 ```bash
-./scripts/run.sh          # builds build/Morgan.app with the Command Line Tools and launches it
-./scripts/install.sh      # optional: copy to /Applications so it can launch at login
+./scripts/run.sh                   # build build/Morgan.app with the Command Line Tools and launch it
+./scripts/test.sh                  # build + the suite (Morgan --test) + the renderer and vector checks
+./scripts/install-launch-agent.sh  # optional: launchd starts it at login and brings it back after a crash
+./scripts/install-claude-hooks.sh  # optional: Claude Code tells Morgan when a session finishes or needs you
+claude mcp add --scope user morgan -- "$PWD/scripts/morgan-mcp"   # optional: Claude reads and talks to Morgan
 ```
 
-Settings → Brain for the LLM (Anthropic: Claude Haiku 4.5 every day, Sonnet 5 as the deep model for the day map; Gemini's free tier also works), Settings → General → Dev buddy for the Claude hooks.
+Then grant **Accessibility** and **Screen Recording** when asked (what you type, and the text on screen), and add a model
+key in Settings → Brain (Anthropic by default: Claude Haiku 4.5 for the everyday work, Claude Sonnet 5 for the day's goals;
+OpenAI, Gemini, Groq, OpenRouter and local Ollama work too). Without a key it still records, maps and reminds; it just
+does not write the narratives.
+
+There is a disk image for people who only want the app (`scripts/make-dmg.sh`) and a product page in `site/`.
 
 ## Read more
 
-- [MORGAN, the hologram](docs/MORGAN.md) — how the light is drawn, moods and temper, every scene, drawings, full screen.
-- [Using Morgan](docs/USING.md) — commands, reminders, notes, focus, news, history, settings, its voice, screen awareness.
-- [Morgan and Claude](docs/CLAUDE.md) — the MCP tools, the Claude Code hooks, asking Claude from Morgan.
-- [Developing Morgan](docs/DEVELOPMENT.md) — project layout, debug renderers, presets, ideas.
+- [Using Morgan](docs/USING.md): the pet, commands, reminders and agenda, the day map and its window, Claude, settings, data and privacy.
+- [Developing Morgan](docs/DEVELOPMENT.md): architecture, project layout, build and run loop, tests, RPC, release, the rules we keep.
+- [Morgan and Claude](docs/CLAUDE.md): the MCP tools and resources, the hooks, landing on the right terminal tab.
+- [MORGAN, the hologram](docs/MORGAN.md): how the light is drawn, moods and temper, every scene, drawings, full screen.
+- [Contributing](CONTRIBUTING.md): the workflow for changes.
+
+## Status
+
+Version 0.1.0. The code is private for now; the app is free, and nothing of what it records leaves your Mac except what
+you choose to send to your own model provider.

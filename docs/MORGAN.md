@@ -79,7 +79,7 @@ room"), the Hulk fist swelling into a two-size, shaking, red-hot sphere ("Hulk a
 snapping half your tabs into dust, and a rotating Möbius strip with a comet for Stark's time travel ("One night, one
 coffee, and he 'solved' it… fourteen million, six hundred and five"). They're in the `quote` rotation too.
 
-**Temper.** MORGAN has a temper, 0 to 1. Every health nag you haven't answered (+0.15, then +0.30, +0.45…), a log error or
+**Temper.** MORGAN has a temper, 0 to 1. An unanswered health nag adds a little (+0.05, never past irritated at 0.35), a log error or
 a failed command (+0.2), a failing or conflicting PR (+0.15), a Claude session left waiting (+0.15), tossing it around
 (three drags in a minute, +0.2, "Hands off"), ninety minutes of silence (+0.25), an instruction it can't parse with no
 brain connected (+0.1) and swearing at it (+0.3, and it says "Language.") raise it; `get angry` (+0.6) and `calm down`
@@ -107,7 +107,7 @@ so does `morgan_status`. Character → Colours → *Colour follows its mood* tur
 MORGAN may take the whole screen: the water and stretch nags, Claude's `morgan_draw` with `screen: true`, and the trip to and
 from the notch. Off, the nags play on the pet, drawings land on the pet (the tool says so), and going home is a plain hide.
 
-**Full screen.** Four moments take the whole screen, drawn through the click-through overlay with the same glow: a
+**Full screen.** The water and stretch shows take the part of the screen set in Settings → Reminders (65% by default) and never run over a meeting, a call or a full-screen app; a hand-launched drawing or the trip to the notch takes the whole screen. Four moments take the screen, drawn through the click-through overlay with the same glow: a
 **water** nag flies the lattice out into a screen-sized drop with DRINK WATER spelled in light beneath it, holds and
 breathes for three seconds, and returns before the bubble; a **stretch** nag does the same with a figure reaching up
 and the word STRETCH; **going home** scatters the light across the entire screen, hangs a moment, and pours it into
