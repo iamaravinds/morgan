@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MORGAN Features</title>
+<meta name="description" content="Everything MORGAN does, section by section: the day map and mind map, reports, agenda and reminders, temper and moods, tricks and light, news, Claude Code, terminals, screen awareness, settings and data.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#070B14">
+<link rel="stylesheet" href="morgan.css">
+</head>
+<body>
+<div id="progress"></div>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="index.html"><span class="dot"></span>MORGAN</a>
+  <nav><a href="index.html#map">Mind map</a><a href="index.html#privacy">Privacy</a><a href="index.html#install">Install</a></nav>
+  <a class="btn primary small" href="index.html#download">Download</a>
+</div></header>
+<main>
+<section>
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow reveal">All features</p>
+      <h2 class="reveal" data-delay="1">What MORGAN does, in full.</h2>
+      <p class="lede reveal" data-delay="2">An outline of every part of it. The tricks keep a little mystery; everything that touches your data is spelled out.</p>
+      <div class="toc reveal" data-delay="3"><a href="#daymap">Day map</a><a href="#reports">Reports &amp; search</a><a href="#agenda">Agenda &amp; reminders</a><a href="#temper">Temper &amp; moods</a><a href="#tricks">Tricks &amp; light</a><a href="#news">News</a><a href="#claude">Claude Code</a><a href="#terminal">Terminals</a><a href="#screen">Screen awareness</a><a href="#data">Settings &amp; data</a></div>
+    </div>
+
+    <div class="feature reveal" id="daymap"><div><h3>The day map</h3><p class="k">Record · understand · map</p></div><div>
+      <p>Every 30 seconds MORGAN reads the window in front of you, in the apps you allow, and records a stretch of work as actions on entities: the person you messaged, the channel, the ticket, the pull request, the repo you cloned, the file you edited, the page you read, the command that failed, what you typed and what you copied.</p>
+      <ul><li><b>Classified, not dumped.</b> Each thing gets a kind (person, channel, ticket, PR, repo, project, file, doc, page, topic) and is linked only to what it is really about. Duplicate spellings merge; a page titled with a ticket's key is that ticket; channel and page titles never pass as people.</li>
+      <li><b>Named by the everyday model.</b> Each activity gets a one-line summary, the purpose behind it, and an action per entity ("asked Priya about the rollout").</li>
+      <li><b>Threaded by the deep model.</b> A few times an hour the day is threaded into goals: what you were trying to do, the steps, who was involved, and for each person what you two were about.</li>
+      <li><b>The mind map.</b> People and the tools you worked in as nodes; the lines are what you did with whom and where. Hover a line for the action, click it for the activity, click a node for its whole timeline. An Everything switch adds the tickets, pages, files and topics, folded where they repeat. 2D or 3D, with a turning camera.</li>
+      <li><b>One map for all time.</b> Day, week, month or all time are filters on the same map; a node's history runs across every day it was seen.</li>
+      <li><b>Catches up.</b> Activities recorded while the models were off are read later, a minute after launch and on request.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="reports"><div><h3>Reports &amp; search</h3><p class="k">Ask it anything</p></div><div>
+      <ul><li>A native window: Overview (narrative, where the time went, goals, people, what you acted on), Memory map, Goals, Agenda, People, Things, Typed &amp; copied, and the days.</li>
+      <li>"What did I do today?" in the bubble, or the day read to you.</li>
+      <li>Reports over a day, a week, a month, all time or two dates: summary, goals, people, things, actions, typed, days, agenda, usage; as text or JSON for scripts and for Claude.</li>
+      <li>One person's or thing's whole history: what you were about, what it was acted on with, a timeline by day.</li>
+      <li>A nearest-neighbour search over every activity and typed line, in an embedded vector database, behind the window's search box and Claude's recall tool.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="agenda"><div><h3>Agenda &amp; reminders</h3><p class="k">What to do, when</p></div><div>
+      <ul><li><b>Reminders in plain English.</b> "Remind me to stand up at 3pm", "… in 30 minutes", "… tomorrow at 10am", "… every weekday at 6pm", "… every Monday at 10am". Snooze from the bubble. A macOS notification if you want one.</li>
+      <li><b>Reminders from what you send.</b> When a message leaves a text field with a time in it ("I'll share the PR by 3", "let's sync after lunch tomorrow", "joining in 10 mins"), MORGAN sets the reminder a little ahead of a meeting or a deadline, tells you once, and keeps who you told. Say "cancel reminder …" if it picked wrong. Messages with no time in them never reach a model.</li>
+      <li><b>The agenda.</b> To-dos, standing goals and reminders inferred from everything recorded: what you said you would do, what you are waiting on, PRs and tickets mid-way, dates mentioned. Tick, dismiss, or let it refresh.</li>
+      <li><b>Health nags.</b> Water, stretch, eyes, posture, stand up, each on its own interval. Water and stretch fly out over the screen in light at the size you choose, never during a meeting, a call or a full-screen app.</li>
+      <li><b>To-dos, notes, a focus timer, a morning brief.</b> "todo: …", "note: …" into a plain Markdown inbox, "focus 25 on the PR" with a countdown in the menu bar, and one bubble at the start of a new day.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="temper"><div><h3>Temper &amp; moods</h3><p class="k">A companion with opinions</p></div><div>
+      <ul><li>Colour follows mood: blue at rest, mint when something went right, gold when showing off, violet when thinking, amber when it needs you, orange-red when its temper goes. It always comes back to blue.</li>
+      <li>Ignored nags, errors on screen and swearing warm it up a little; answering it cools it down; it cools on its own too. Never past irritated from nags alone.</li>
+      <li>Its tone follows: idle lines get shorter, the LLM's voice sharper. Leave it alone for ninety minutes and it will say so.</li>
+      <li>Personas you can switch and lines you can edit.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="tricks"><div><h3>Tricks &amp; light</h3><p class="k">The repertoire, in outline</p></div><div>
+      <ul><li>A face made of maths: 236 points on a Fibonacci sphere, bloom, depth, a lit core, drawn at display rate. Every shape it takes is the same dots rearranging.</li>
+      <li>Set pieces from a shuffled deck, movie lines acted out, formulas spelled in light. Ask for one ("trick", "quote") or let the moment call it.</li>
+      <li>Drawings from Claude: keyframes of points, text or a named shape, with captions, colours and sounds, on the pet or across the whole screen.</li>
+      <li>Journeys: it flies to the notch when you send it home and flies back when you call it.</li>
+      <li>A short scan flash on every day-map sample, and nothing more; the full-screen shows know to stay away from meetings.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="news"><div><h3>News</h3><p class="k">Headlines, when you ask</p></div><div>
+      <ul><li>Tech headlines from the sources you pick: Hacker News, the subreddits you name, any RSS feed.</li>
+      <li>"news" in the bubble: a headline with a Read more button, more in a panel; MORGAN remembers what you have seen.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="claude"><div><h3>Claude Code</h3><p class="k">Both ways</p></div><div>
+      <ul><li><b>It tells you.</b> Hooks report when any Claude session finishes or is waiting on you: a bubble in MORGAN's voice, a Claude-shaped scene, a button back to the terminal tab it ran in. Silent by default: no sounds, no system notifications unless you turn them on.</li>
+      <li><b>It shows the pace.</b> Claude reports how much of the session and the week is left; MORGAN says it with attitude and a little chart.</li>
+      <li><b>Claude reads MORGAN.</b> Tools for the day's report (day, week, month, all time, a date range), one person's or thing's history, the activity log with filters, the agenda, recall by meaning, and MORGAN's status.</li>
+      <li><b>Claude hands things to MORGAN.</b> To-dos, reminders, notes, facts to remember, a line to say on screen, a drawing of what it is doing.</li>
+      <li><b>Ask Claude from MORGAN.</b> "ask claude …" and the answer comes back on screen.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="terminal"><div><h3>Terminals</h3><p class="k">Warp, Terminal, iTerm</p></div><div>
+      <ul><li>"Go to Warp" returns to the tab a session ran in: Terminal and iTerm by the tab's tty, Warp by stepping through its tabs until the title names the project.</li>
+      <li>A session that did not say which terminal it was in goes to the last one Claude was seen in, else the terminal whose window names the project. The Finder is never opened.</li>
+      <li>Shell helper: run any command through <code>morgan-notify</code> and MORGAN reports when it finishes, success or failure.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="screen"><div><h3>Screen awareness</h3><p class="k">Reads the room, keeps it private</p></div><div>
+      <ul><li>Thirty seconds on one screen and it has a one-line opinion about it, if you want it to.</li>
+      <li>Names, numbers, emails, phone numbers, keys and identifiers are redacted before anything is sent to a model; private windows and blocked apps are not read at all; secure fields never.</li>
+      <li>Everything on a list you control: which apps it watches, which it blocks, how long it dwells, whether it reads text at all.</li></ul>
+    </div></div>
+
+    <div class="feature reveal" id="data"><div><h3>Settings &amp; data</h3><p class="k">Yours to see and to delete</p></div><div>
+      <ul><li>One window for settings and the day map: General, Character, Reminders, Sounds, Brain, Usage, Memory, Presets, Fun.</li>
+      <li>Models: Anthropic, OpenAI or Google with your own key; an everyday model and a deep one; tokens and cost per model and day, and the account's own usage report if you give it an admin key.</li>
+      <li>Data &amp; retention: sizes on disk, how long raw samples and typed text live, when activities are archived to plain files, a Run maintenance button. Delete one folder to remove everything.</li>
+      <li>Global shortcuts, quiet hours, a launch-at-login switch, and a launch agent that brings it back after a crash.</li></ul>
+    </div></div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap"><span>© 2026 Aravind S · MORGAN</span><span><a href="index.html">Home</a> · <a href="index.html#privacy">Privacy</a> · <a href="index.html#download">Download</a></span></div></footer>
+<script src="morgan.js"></script>
+</body>
+</html>

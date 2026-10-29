@@ -76,7 +76,7 @@ enum Journeys {
         return out
     }
 
-    static func spread(water: Bool, feet: CGPoint, bounds: CGRect, heat: Double, tint: HoloTint = .none) -> [JourneyFrame] {
+    static func spread(water: Bool, feet: CGPoint, bounds: CGRect, heat: Double, tint: HoloTint = .none, size: Double = 1) -> [JourneyFrame] {
         let s = scale, R = 30 * s
         let centre = CGPoint(x: feet.x, y: feet.y - 46 * s)
         let W = bounds.width, H = bounds.height
@@ -86,7 +86,7 @@ enum Journeys {
         let nG = Int(Double(budget.count) * 0.45), nT = Int(Double(budget.count) * (water ? 0.6 : 0.45))
         let gPts = HoloShapes.points(glyph, n: nG, outer: nG)
         let tPts = HoloShapes.sample(HoloShapes.textPath(words), n: nT)
-        let gHalf = min(W, H) * 0.21, tHalf = W * (water ? 0.34 : 0.22)
+        let gHalf = min(W, H) * 0.21 * size, tHalf = W * (water ? 0.34 : 0.22) * size            // size: how much of the screen the show takes
         let gC = CGPoint(x: W / 2, y: H * 0.36), tC = CGPoint(x: W / 2, y: H * 0.72)
         let targets = gPts.map { CGPoint(x: gC.x + $0.x * gHalf, y: gC.y - $0.y * gHalf) } + tPts.map { CGPoint(x: tC.x + $0.x * tHalf, y: tC.y - $0.y * tHalf) }
         let n = targets.count

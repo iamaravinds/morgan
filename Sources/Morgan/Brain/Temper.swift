@@ -12,7 +12,7 @@ extension Brain {
         if pet?.vm.sleeping == false, focus == nil, !settings.isQuietHours,
            now.timeIntervalSince(lastInputAt) > 90 * 60, now.timeIntervalSince(lastNeglectAt) > 90 * 60, pet?.bubble.mode == .hidden {
             lastNeglectAt = now
-            raiseTemper(0.25, reason: "neglect")
+            raiseTemper(0.15, reason: "neglect")
             say(line("temper_neglect") ?? "Ninety minutes of silence. I have been talking to myself. Superbly.", sound: settings.data.chatterSound)
         }
     }

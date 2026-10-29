@@ -32,6 +32,9 @@ struct LLMConfig {
 /// Minimal raw-HTTP client. `openai` covers any OpenAI-compatible server
 /// (Ollama, LM Studio, Groq, OpenRouter, Gemini's compat endpoint, ...). `anthropic` hits the Messages API.
 struct LLMClient {
+    /// Why the last Anthropic reply stopped ("end_turn", "max_tokens", …) and the budget it was given, for diagnosis.
+    nonisolated(unsafe) static var lastStop = ""
+    nonisolated(unsafe) static var lastMaxTokens = 0
     func chat(config: LLMConfig, system: String, turns: [ChatTurn]) async throws -> String {
         switch config.provider {
         case "openai": return try await openAI(config, system: system, turns: turns)
@@ -69,6 +72,7 @@ struct LLMClient {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = obj["choices"] as? [[String: Any]],
               let msg = choices.first?["message"] as? [String: Any] else { throw LLMError.badResponse(text) }
+        if let u = obj["usage"] as? [String: Any] { LLMUsage.record(model: c.model, input: (u["prompt_tokens"] as? Int) ?? 0, output: (u["completion_tokens"] as? Int) ?? 0) }
         if let content = msg["content"] as? String { return clean(content) }
         // some servers return content parts
         if let parts = msg["content"] as? [[String: Any]] {
@@ -103,7 +107,7 @@ struct LLMClient {
         ]
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 90
+        req.timeoutInterval = max(90, Double(c.maxTokens) / 30)                 // a long answer takes long; the planner asks for thousands of tokens
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(c.apiKey, forHTTPHeaderField: "x-api-key")
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -114,8 +118,14 @@ struct LLMClient {
         guard (200..<300).contains(code) else { throw LLMError.http(code, text) }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LLMError.badResponse(text) }
         if (obj["stop_reason"] as? String) == "refusal" { throw LLMError.refused }
+        LLMClient.lastStop = (obj["stop_reason"] as? String) ?? ""; LLMClient.lastMaxTokens = c.maxTokens
+        if let u = obj["usage"] as? [String: Any] {
+            LLMUsage.record(model: (obj["model"] as? String) ?? c.model, input: (u["input_tokens"] as? Int) ?? 0, output: (u["output_tokens"] as? Int) ?? 0,
+                            cacheRead: (u["cache_read_input_tokens"] as? Int) ?? 0, cacheWrite: (u["cache_creation_input_tokens"] as? Int) ?? 0, headers: (resp as? HTTPURLResponse)?.allHeaderFields)
+        }
         guard let content = obj["content"] as? [[String: Any]] else { throw LLMError.badResponse(text) }
         let out = content.filter { ($0["type"] as? String) == "text" }.compactMap { $0["text"] as? String }.joined()
+        if out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw LLMError.badResponse("empty reply (stop_reason \((obj["stop_reason"] as? String) ?? "?"), blocks: \(content.map { ($0["type"] as? String) ?? "?" }.joined(separator: ",")))") }
         return clean(out)
     }
 
@@ -162,6 +172,7 @@ struct LLMClient {
             throw LLMError.badResponse(text)
         }
         if (first["finishReason"] as? String) == "SAFETY" { throw LLMError.refused }
+        if let u = obj["usageMetadata"] as? [String: Any] { LLMUsage.record(model: c.model, input: (u["promptTokenCount"] as? Int) ?? 0, output: ((u["candidatesTokenCount"] as? Int) ?? 0) + ((u["thoughtsTokenCount"] as? Int) ?? 0)) }
         let out = parts.filter { ($0["thought"] as? Bool) != true }.compactMap { $0["text"] as? String }.joined()
         return clean(out)
     }

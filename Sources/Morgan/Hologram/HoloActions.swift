@@ -119,12 +119,11 @@ enum HoloActions {
         return make("day_map", [.glyph(.eye, 0.8), .flat(shape, hold, scale: 1.6, y: 0.3, links: 0.7, glow: 0.5, ease: 1.2, sway: 4), .glyph(.list, 1.4), .sphere(0.6)], mood: .proud)
     }
 
-    /// A day-map sample: the sphere spins up in light yellow, a scanning beam sweeps for a second, "Work log noted."
-    static let workLogYellow = "#FFF3A6"
+    /// A day-map sample: one short, fast spin with a touch of red. No shape, no words: a glance, not a show.
+    static let workLogRed = "#FF8A8A"
     static func workLogScene(announce: Bool) -> HoloTrick {
-        var spin = HoloBeat.sphere(0.6, spin: 3.2, glow: 1.6, brightness: 1.1, ease: 1.4); spin.hex = workLogYellow
-        var beam = HoloBeat.shape(.sweep, 1.0, scale: 1.05, spin: 0.6, links: 0.35, glow: 2.2, brightness: 1.2, ease: 2.2, highlight: true, caption: announce ? "Work log noted." : nil); beam.hex = workLogYellow
-        return make("work_log", [spin, beam, .sphere(0.5).mood(.calm)])
+        var spin = HoloBeat.sphere(0.8, spin: 7.5, glow: 1.3, brightness: 1.05, ease: 1.0); spin.hex = workLogRed
+        return make("work_log", [spin, .sphere(0.35).mood(.calm)])
     }
 
     /// Claude's token report: the mascot, two bars (session, week), an hourglass, the number. Warmer as it gets tighter.

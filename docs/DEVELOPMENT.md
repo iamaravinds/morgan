@@ -6,7 +6,7 @@ Where the code lives, the debug renderers, presets, ideas, and a note on the art
 
 ```
 Sources/Morgan/
-  main.swift, AppDelegate.swift        entry, menu, IPC, debug renderers (--render-holo, --render-draw, --render-spread, --render-journey, --validate, --rpc '{"op":…}' to poke the running app)
+  main.swift, AppDelegate.swift        entry, menu, IPC, debug renderers (--render-holo, --render-draw, --render-spread, --render-journey, --validate, --daymap-selftest, --rpc '{"op":…}' to poke the running app: status, daymap.open/close/snapshot/tidy/rebuild/think/plan/backfill/report/promise/probe, llm.configure/test/usage, claude.focus with "dry": true to inspect the terminal without pressing anything)
   Character.swift                      MORGAN's identity struct, palette helpers, the layout constants
   Hologram/ HoloShapes.swift           point sets: Fibonacci sphere, CoreText outlines, glyph paths, lathes, the posable figure, maths pieces, the mascot
            HologramModel.swift         the particle lattice, beats, easing, speech envelope, mood tint
@@ -25,20 +25,23 @@ Sources/Morgan/
            Goldfish.swift              the day map recorder: samples, typing, clipboard, Claude Code hooks → activities
            DayMapModel.swift           node kinds, intents, and the per-app readers (what a window is about)
            DayMapGraph.swift           the day as a graph (goals → activities → things, typed relations, no hubs); text, spoken, dots
-           DayMapLLM.swift             the everyday model per activity, the deep model per day (goals + narrative)
+           DayMapLLM.swift             the everyday model per activity, the deep model per day (goals + narrative) and over two weeks (the agenda)
            GoldfishStore.swift         SQLite + sqlite-vec store, migrations, rebuild
            TypingWatcher.swift, VectorDB.swift, TerminalFocus.swift, AskClaude.swift
   UI/      Panels.swift                floating non-activating NSPanels, drag handling
            PetWindowController.swift   pet + child bubble window, context menu, full-screen journeys
            Journey.swift               the trips to and from the notch, the water/stretch spreads, the overlay panel
            BubbleView.swift            speech bubble / chat input
-           SettingsView.swift          settings tabs
-           DayMapWindow.swift          the Day Map window: sidebar, overview, goals, Swift Charts timeline, tables, inspector
-           DayMapCanvas.swift          the memory map: glowing orbs, hazes, relations, force layout (NSView)
+           SettingsView.swift          the settings panes (shown inside Morgan's window)
+           DayMapWindow.swift          Morgan's window: sidebar (day map + settings panes), overview, goals, agenda, tables, inspector
+           DayMapCanvas.swift          the memory map in 3D (SceneKit): spheres, glow sprites, relations, force layout, orbit camera, click probe
+           DayMapFlatView.swift        the memory map in 2D: collision-free labels, pulses of light along the links
+  Tests/   MorganTests.swift           the test suite (`Morgan --test`; the Command Line Tools ship no XCTest): readers, names, store, graph, usage
+           LLMUsage.swift              tokens and estimated cost per model and day (usage.json)
            StatusBarController.swift, MorganMenu.swift (the one menu: shiny things on top, the rest under More), IconRenderer.swift
   MCP/     MCPServer.swift             `Morgan --mcp`: stdio MCP server (tools + resources) and the IPC client
 Sources/CSQLiteVec/                    sqlite-vec (vendored, Apache-2.0/MIT): the vector database engine compiled into Morgan
-scripts/   build.sh, run.sh, install.sh, morgan-mcp (MCP wrapper), morgan-notify, morgan-claude-hook + install-claude-hooks.sh
+scripts/   build.sh, test.sh (build + every check that needs no screen), run.sh, install.sh, morgan-mcp (MCP wrapper), morgan-notify, morgan-claude-hook + install-claude-hooks.sh
 ```
 
 
@@ -86,3 +89,31 @@ security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.
 
 After the first build signed this way, grant Screen Recording once more (the identity changed one last time). To undo,
 delete "Morgan Dev" in Keychain Access.
+
+## Testing
+
+`scripts/test.sh` builds and runs everything that needs no screen: `Morgan --test` (the suite in `Sources/Morgan/Tests`, exit code
+1 on any failure), `--validate` (every hologram scene renders), `--vec-check` (the vector engine), `--daymap-selftest` (synthetic
+screens through the readers and the store). `--rpc`, `--claude`, `--send`, `--say`, `--notify` and the MCP server talk to the running app over a local Mach message port
+(`com.aravind.morgan.port`, request and reply, no daemon in between); the distributed notifications remain as the fallback for an app
+without the port. Live checks go through `--rpc`: `daymap.probe` click-tests every sphere of the open
+3D map, `daymap.tidy`, `daymap.rebuild` and `daymap.maintain` (retention, archives, compaction; `daymap.footprint` for sizes) report what changed, `llm.test` pings both models, and the window can be captured on
+any Space with `daymap.open` (`"quiet": true` shows it without taking focus) → `daymap.snapshot` (`"path"`) → `daymap.close`, without touching
+the rest of the screen. The window is a desktop window: Morgan is a regular app (Dock icon, ⌘-tab) only while it is open
+(`DayMapWindowController`), so it opens on its own Space rather than over another app's full screen. `swift build -Xswiftc -warnings-as-errors` is clean
+apart from the linker's search-path note.
+
+
+**Running it.** `scripts/install-launch-agent.sh` installs a launchd agent (`com.aravind.morgan`, KeepAlive on non-clean exit, `MORGAN_MANAGED=1`).
+Restart the managed app after a build with `launchctl kickstart -k gui/$(id -u)/com.aravind.morgan`; never `pkill -x Morgan`, which also kills
+the MCP servers that Claude Code sessions run under the same name. The app refuses to run twice (the launchd copy takes over a hand-launched one).
+
+**Site, disk image, release.** `site/` is the product page (plain HTML, CSS and JS, no requests to anyone; `features.html` the full
+outline). The code repository is private and the account has no GitHub Pro, so the page lives in a public repository of its own:
+`scripts/publish-site.sh` creates `iamaravinds/morgan-site`, pushes `site/` to it over the personal SSH alias and turns on Pages
+(free for public repositories) at https://iamaravinds.github.io/morgan-site/. `scripts/make-dmg.sh` builds `dist/Morgan-<version>.dmg`
+(+ `.sha256`, and `Morgan.dmg` for the stable link); `scripts/release.sh` makes it and creates a draft release on that same public
+repository with the asset named `Morgan.dmg`, which is what the site's download button points at. Neither script needs `gh`: pushing uses git over the
+personal SSH alias, and creating the repository, turning Pages on and uploading the release use the REST API with `GITHUB_TOKEN`
+(a classic token with the `repo` scope), or the web forms the scripts point at. Nothing is public until they are run. The app is signed with the local "Morgan Dev" identity and
+not notarised: the install guide covers the one-time right-click → Open. The pages carry `noindex` until launch.

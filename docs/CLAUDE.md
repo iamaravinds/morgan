@@ -25,14 +25,18 @@ claude mcp add --scope user morgan -- "$PWD/scripts/morgan-mcp"     # Claude Cod
 | `morgan_note` | quick capture into `inbox.md` |
 | `morgan_notify` | report ok / fail: bubble + notification + MORGAN's reaction (same as `morgan-notify`) |
 | `morgan_focus` · `morgan_focus_stop` | focus blocks |
-| `morgan_day` | What the user did today (or on a date): the day map as a narrative and goals (what they were trying to do), each with intent, project, steps, people and activities; then people, things, and what was typed or copied. Also `morgan://day`. Works with the app closed. |
+| `morgan_day` | What the user did today (or on a date): the narrative and goals (what they were trying to do), then every entity they acted on (people, tickets, PRs, repos, projects, files) with its actions in order, and what was typed or copied. Also `morgan://day`. Works with the app closed. |
+| `morgan_report` | Everything recorded over a **day, week, month, all time or two dates**: sections `summary`, `goals`, `people`, `things`, `actions` (every entity with its actions in order), `typed`, `days`, `agenda`, `usage`, or `all`; filters `entity`, `kind`, `query`; `format=json` for programs |
+| `morgan_entity` | One person's or thing's whole history: what you were about, what it was acted on with, a timeline of every action by day; forgiving name match; default all time |
+| `morgan_activities` | The raw activity log with filters (`app`, `intent`, `project`, `entity`, `kind`, `query`), paged; JSON adds evidence and entity actions |
+| `morgan_agenda` | The user's agenda inferred from everything recorded: open to-dos (what they said they would do, what they wait on, PRs and tickets mid-way), standing goals with state and next step, dated reminders; plus what they told Morgan directly. Works with the app closed. |
 | `morgan_recall` | Ask the day map a question: nearest-neighbour search over every activity's embedding (and what was typed) in Morgan's embedded vector database; returns the closest activities with time, app, summary, intent, project and people. Works with the app closed. |
 | `morgan_claude_usage` | Claude reports its token pace: percent of the session and the week left, how fast it's going. Morgan says it with attitude (mascot, session/week bars, hourglass, the number; amber under 40%, red under 15%, temper rises). |
 | `morgan_claude_done` · `morgan_claude_question` | Claude reports a finished job or asks the user something: Claude-shaped animation, MORGAN's line, a notification, a Go-to-terminal button |
 | `morgan_draw` | Claude draws in MORGAN's light: keyframes of dot positions (or text, or a named shape), per-frame hold, caption, colour and sound; on the pet or across the whole screen. See *Drawing over MCP* below the table. |
 | `morgan_trick` · `morgan_quote` · `morgan_home` | scenes, movie lines, park in the notch |
 
-Resources: `morgan://todos`, `morgan://reminders`, `morgan://memories`, `morgan://inbox`.
+Resources: `morgan://todos`, `morgan://reminders`, `morgan://memories`, `morgan://inbox`, `morgan://day`, `morgan://week`, `morgan://month`, `morgan://days`, `morgan://agenda`, `morgan://usage`; templates `morgan://report/{period}[/{section}]`, `morgan://day/{date}`, `morgan://entity/{name}`, `morgan://activities/{period}` (add `.json` for JSON). The same reports answer `Morgan --rpc '{"op":"daymap.report", …}'` with the same arguments plus `what` = report | entity | activities.
 
 Under the hood the server posts `com.aravind.morgan.rpc` (`{"op": …}` JSON) and the app answers on
 `com.aravind.morgan.rpc.reply` with what it said, so any script can drive the pet the same way

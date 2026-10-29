@@ -43,7 +43,7 @@ final class HotKeyManager: ObservableObject {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &hk)
             let mgr = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
-            DispatchQueue.main.async { MainActor.assumeIsolated { mgr.actions[hk.id]?() } }
+            Task { @MainActor in mgr.actions[hk.id]?() }
             return noErr
         }, 1, &spec, ptr, nil)
         handlerInstalled = true

@@ -59,7 +59,7 @@ struct ClaudeSession: Identifiable, Hashable {
 extension Brain {
     func claudeEvent(_ json: String) {
         guard settings.data.claudeWatchEnabled, let e = ClaudeEvent(json: json) else { return }
-        lastClaudeTerm = e.term
+        if !e.term.isEmpty { lastClaudeTerm = e.term }
         lastClaudeCwd = e.cwd
         goldfish.noteClaude(event: e)
         if !e.tty.isEmpty { lastClaudeTTY = e.tty }
@@ -113,7 +113,7 @@ extension Brain {
     /// Claude reports in, from the hooks or over MCP: the line in the hero's voice, the Claude-shaped scene, a
     /// notification, and a button back to the terminal it came from.
     func announceClaude(question: Bool, project: String, detail: String, asking: Bool = true, escalated: Bool = false, term: String? = nil, cwd: String = "", tty: String = "") {
-        let termName = term ?? lastClaudeTerm
+        let termName = (term?.isEmpty == false ? term! : lastClaudeTerm)                 // a session that did not say falls back to the last terminal seen
         let action = "Go to \(Brain.terminalName(termName) ?? "terminal")"
         let vars = ["project": project, "text": detail]
         var body: String
@@ -203,6 +203,7 @@ extension Brain {
         pet?.hideBubble()
         let what = TerminalFocus.focus(TerminalFocus.Target(term: term, cwd: cwd, tty: tty, hint: hint))
         NSLog("[claude] focus → %@", what)
+        memory.bump("claudeFocus")
         return what
     }
 

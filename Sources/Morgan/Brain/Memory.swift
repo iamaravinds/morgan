@@ -13,6 +13,8 @@ struct Reminder: Codable, Identifiable, Hashable {
     var fireAt: Date
     var createdAt = Date()
     var recur: String? = nil            // nil = one-shot; "daily" | "weekday" | "weekly" | "dow:N" | "hours:N"
+    var source: String? = nil           // nil = you asked; "message" = picked up from something you sent
+    var context: String? = nil          // "You told Beta Two in Slack at 12:40: “I'll share the PR by 3”"
 
     /// Human phrase for the recurrence, e.g. "every weekday".
     var recurLabel: String? {
@@ -147,8 +149,8 @@ final class MemoryStore: ObservableObject {
 
     // MARK: Reminders
     @discardableResult
-    func addReminder(_ text: String, at date: Date, recur: String? = nil) -> Reminder {
-        let r = Reminder(text: text.trimmingCharacters(in: .whitespacesAndNewlines), fireAt: date, recur: recur)
+    func addReminder(_ text: String, at date: Date, recur: String? = nil, source: String? = nil, context: String? = nil) -> Reminder {
+        let r = Reminder(text: text.trimmingCharacters(in: .whitespacesAndNewlines), fireAt: date, recur: recur, source: source, context: context)
         data.reminders.append(r)
         data.reminders.sort { $0.fireAt < $1.fireAt }
         bump("reminders")
@@ -293,8 +295,14 @@ final class MemoryStore: ObservableObject {
 
     // MARK: News
     func storeNews(_ items: [NewsItem]) {
-        data.newsCache = items
+        data.newsCache = Array(items.prefix(60))                                   // the panel shows a page, not the whole feed
         data.lastNewsFetch = Date()
+    }
+    /// Caches that would otherwise grow with the weeks: the news feed and the seen list (the nightly pass calls this).
+    func trimCaches() {
+        if data.newsCache.count > 60 { data.newsCache = Array(data.newsCache.prefix(60)) }
+        if data.seenNews.count > 400 { data.seenNews.removeFirst(data.seenNews.count - 400) }
+        if data.chatLog.count > 200 { data.chatLog.removeFirst(data.chatLog.count - 200) }
     }
     func markNewsSeen(_ id: String) {
         data.seenNews.append(id)

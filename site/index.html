@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MORGAN</title>
+<meta name="description" content="MORGAN is a personal assistant for your Mac that really does things for you: it keeps your day, remembers who you worked with and why, reminds you at the right moment, and works with Claude. Everything stays on your Mac.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#070B14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='35%25'%3E%3Cstop offset='0' stop-color='%23DFF7FF'/%3E%3Cstop offset='.55' stop-color='%234FB8FF'/%3E%3Cstop offset='1' stop-color='%231F5FD6'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='28' fill='url(%23g)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="morgan.css">
+</head>
+<body>
+<div id="progress"></div>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="#top"><span class="dot"></span>MORGAN</a>
+  <nav><a href="#map">Mind map</a><a href="#features">Features</a><a href="features.html">All features</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+  <a class="btn primary small" href="#download">Download</a>
+</div></header>
+
+<main id="top">
+<section class="hero">
+  <div class="field"></div>
+  <div class="wrap">
+    <div>
+      <p class="eyebrow reveal">For macOS · Free</p>
+      <h1 class="reveal" data-delay="1">A personal assistant that <span>really does things</span> for you.</h1>
+      <p class="lede reveal" data-delay="2" style="margin-top:20px">MORGAN is a hologram that lives on your desktop. It keeps your day, remembers who you worked with and why, reminds you at the right moment, and works alongside Claude. Everything it learns stays on your Mac.</p>
+      <div class="cta reveal" data-delay="3">
+        <a class="btn primary" href="#download">Download for macOS</a>
+        <a class="btn" href="#map">See the mind map</a>
+      </div>
+      <div class="trust reveal" data-delay="3"><span>No account</span><span>No servers</span><span>No data used for training</span></div>
+    </div>
+    <div class="holo reveal" data-delay="2"><canvas id="holo" aria-label="MORGAN, a sphere of blue light that turns and scans"></canvas><div class="hint">Move your pointer over it. It scans.</div></div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow reveal">What it does</p>
+      <h2 class="reveal" data-delay="1">Less remembering. More done.</h2>
+      <p class="lede reveal" data-delay="2">MORGAN watches the apps you choose, understands what you were doing and with whom, and turns that into reminders, agendas and a map of your day. Then it gets out of the way.</p>
+    </div>
+    <div class="grid">
+      <div class="card tilt reveal"><div class="ic">◉</div><h3>Keeps your day</h3><p>Every stretch of work is recorded as what you did to whom and to what: the person, the ticket, the pull request, the repo, the file. A narrative of the day, the goals behind it, how far you got.</p></div>
+      <div class="card tilt reveal" data-delay="1"><div class="ic">⏰</div><h3>Reminds you at the right time</h3><p>Plain-English reminders, repeats, snooze, and a drink-water light show that never interrupts a meeting. The health nags that ask, not nag.</p></div>
+      <div class="card tilt reveal" data-delay="2"><div class="ic">✉</div><h3>Reads your own promises</h3><p>Say "I'll share the PR by 3" in Slack and MORGAN sets the reminder, tells you once, and shows who you told when it fires.</p></div>
+      <div class="card tilt reveal"><div class="ic">✳</div><h3>Works with Claude Code</h3><p>A bubble when a session finishes or needs you, a button back to the exact terminal tab, and tools that let Claude read your day, your agenda and anyone's history.</p></div>
+      <div class="card tilt reveal" data-delay="1"><div class="ic">⌘</div><h3>Knows your terminal</h3><p>Warp, Terminal and iTerm. "Go to Warp" lands on the tab the session ran in, not just the app.</p></div>
+      <div class="card tilt reveal" data-delay="2"><div class="ic">◐</div><h3>Has a temper, and a repertoire</h3><p>Blue at rest, gold when showing off, orange when ignored. Set pieces, movie lines, drawings in light. A desk companion with opinions.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="map">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow reveal">The mind map</p>
+      <h2 class="reveal" data-delay="1">Your day as a map of people and tools.</h2>
+      <p class="lede reveal" data-delay="2">Every person you dealt with and every tool you worked in is a node. The lines between them are what you did with whom, and where. Click a node and its whole history unfolds as a timeline. Switch from a day to a week, a month, or all time: it is one map, filtered.</p>
+    </div>
+    <div class="demo reveal" data-delay="1">
+      <div class="stage">
+        <canvas id="mapCanvas" aria-label="An interactive example of the mind map: people and tools joined by lines"></canvas>
+        <div class="bar">
+          <span class="seg"><button data-scope="day" class="on">Day</button><button data-scope="week">Week</button><button data-scope="month">Month</button></span>
+          <span class="toggle" id="everything" role="switch" aria-checked="false"><i></i>Everything</span>
+          <span class="legend"><span><b style="background:#F2C14E"></b>people</span><span><b style="background:#6BDBC7"></b>tools</span><span><b style="background:#4FB8FF"></b>things</span></span>
+        </div>
+      </div>
+      <aside class="inspector" id="inspector" aria-live="polite"></aside>
+    </div>
+    <div class="grid" style="margin-top:22px">
+      <div class="card reveal"><h3>How it reads your day</h3><p>Every 30 seconds it reads the window in front of you, in the apps you allow: the Slack channel and who is in it, the pull request, the ticket, the repo, the command that failed, what you typed and copied. Each is classified, and linked only to what it is really about.</p></div>
+      <div class="card reveal" data-delay="1"><h3>Then it thinks</h3><p>An everyday model names each action ("asked Priya about the rollout"); a deeper one threads the day into goals, with the why behind them and who was involved. Both run with your own key, on redacted text.</p></div>
+      <div class="card reveal" data-delay="2"><h3>Ask it anything</h3><p>"What did I do today?" "When did I last talk to Arjun?" The window's search, the daily narrative, reports for a day, a week, a month, or one person, in text or JSON, from Claude or a script.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap chapter">
+    <div>
+      <p class="eyebrow reveal">Reminders</p>
+      <h2 class="reveal" data-delay="1">At the right moment, in the right size.</h2>
+      <p class="lede reveal" data-delay="2" style="margin-top:14px">Tell it in plain English. "Remind me to call mum in 30 minutes." "Log hours every weekday at 6pm." Snooze from the bubble. Drink-water and stretch reminders fly out over the screen in light, at the size you set, and never during a call, a meeting or a full-screen app.</p>
+      <ul class="reveal" data-delay="3"><li>Reminders it picks out of the messages you send, announced once so a wrong one is easy to cancel</li><li>An agenda inferred from everything it saw: to-dos, standing goals, what you are waiting on</li><li>A morning brief: what is due, what is open</li></ul>
+    </div>
+    <figure class="reveal" data-delay="2"><img src="assets/holo_spread_water.png" alt="The drink-water light show: a drop of water and the words DRINK WATER drawn in dots of light across the screen" loading="lazy"></figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap chapter flip">
+    <div>
+      <p class="eyebrow reveal">Temper</p>
+      <h2 class="reveal" data-delay="1">It notices when you ignore it.</h2>
+      <p class="lede reveal" data-delay="2" style="margin-top:14px">Blue at rest. Mint when something went right, gold when it is showing off, violet when it thinks, amber when it needs you. Ignore the nags and the light warms up and the lines get shorter. Answer it and it cools down. Never past irritated.</p>
+      <div class="card reveal" data-delay="3" id="temper" style="margin-top:18px;min-height:0">
+        <div style="display:flex;align-items:center;gap:16px"><span class="tdot" style="width:38px;height:38px;border-radius:50%;flex:none"></span><div><b>Drink water.</b> <span class="muted">Temper: <span class="tlabel">calm</span></span></div></div>
+        <div style="display:flex;gap:10px;margin-top:4px"><button class="btn small ignore" type="button">Ignore it</button><button class="btn small answer" type="button">Say "drank water"</button></div>
+      </div>
+    </div>
+    <figure class="reveal" data-delay="2"><img src="assets/holo_moods.png" alt="MORGAN in its moods: the same sphere in blue, mint, gold, violet, amber and orange-red" loading="lazy"></figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap chapter">
+    <div>
+      <p class="eyebrow reveal">Tricks &amp; light</p>
+      <h2 class="reveal" data-delay="1">A face made of maths.</h2>
+      <p class="lede reveal" data-delay="2" style="margin-top:14px">Two hundred and thirty-six points of light, linked into a slowly turning sphere. Every shape it takes is the same dots rearranging: a set piece from a shuffled deck, a movie line acted out rather than quoted, a formula spelled in light, a drawing Claude sends of what it is doing. Ask for a trick, or let the moment call one.</p>
+      <ul class="reveal" data-delay="3"><li>Set pieces and movie lines, in character</li><li>Drawings from Claude: a data flow, a bar chart of test results, a rocket for a deploy, on the pet or across the screen</li><li>Full-screen journeys when it goes home to the notch and comes back</li></ul>
+    </div>
+    <figure class="reveal" data-delay="2"><img src="assets/holo_helix.png" alt="The sphere rearranged into a double helix of light" loading="lazy"></figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap chapter flip">
+    <div>
+      <p class="eyebrow reveal">Claude Code</p>
+      <h2 class="reveal" data-delay="1">The companion Claude never had.</h2>
+      <p class="lede reveal" data-delay="2" style="margin-top:14px">When a Claude session finishes, or needs you, MORGAN tells you in its own voice with a button that lands on the exact tab, in Warp, Terminal or iTerm. Claude reports its token pace and MORGAN says it with attitude. And Claude can read what MORGAN knows.</p>
+      <ul class="reveal" data-delay="3"><li>Tools for Claude: your day, week or month as a report; one person's or thing's whole history; the agenda; a nearest-neighbour search over everything recorded</li><li>Claude hands MORGAN to-dos, reminders, notes and facts to remember</li><li>"ask claude …" from MORGAN's own bubble, answered on screen</li><li>Tech headlines from the sources you choose, read out in a bubble when you ask</li></ul>
+    </div>
+    <figure class="reveal" data-delay="2"><img src="assets/holo_mascot.png" alt="MORGAN forming Claude's mascot in light" loading="lazy"></figure>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow reveal">Privacy &amp; security</p>
+      <h2 class="reveal" data-delay="1">Your data stays on your Mac. Full stop.</h2>
+      <p class="lede reveal" data-delay="2">MORGAN has no servers, no accounts and no analytics. There is nothing of yours anywhere else, and nothing is ever used to train anything. The only thing that can leave your Mac is what you choose to send to your own AI provider, with your own key, after redaction.</p>
+    </div>
+    <div class="ledger reveal" data-delay="1">
+      <div class="col stays">
+        <h3><span style="color:var(--mint)">●</span> Stays on your Mac</h3>
+        <ul>
+          <li>Everything it records: activities, people and things, goals, agenda, typed and copied text, embeddings. One SQLite file in your Library folder.</li>
+          <li>Your settings and your API key, in a file only you can read. No keychain prompts, no cloud sync.</li>
+          <li>Search and the vector database run locally. Reports, the mind map and the Claude tools read the local file.</li>
+          <li>Retention you control: raw samples expire after 30 days, typed text after 90, activities older than a year are archived to plain files you can read. Change any of it, or keep everything for ever.</li>
+          <li>Delete MORGAN's folder and every trace is gone.</li>
+        </ul>
+      </div>
+      <div class="col leaves">
+        <h3><span style="color:var(--gold)">●</span> The only thing that can leave</h3>
+        <ul>
+          <li>Short, redacted descriptions of an activity, sent to the AI provider you configure (Anthropic, OpenAI or Google) with your own key, so it can name the action and thread the day. Turn the models off and nothing leaves at all.</li>
+          <li>Names, numbers, emails, phone numbers, keys and identifiers are redacted before any text is sent.</li>
+          <li>Your provider's API terms apply to that traffic. MORGAN itself never stores, forwards or trains on it.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="never reveal" data-delay="2">
+      <div><b>Never read</b>Passwords, one-time codes, card numbers, anything in a secure field</div>
+      <div><b>Never watched</b>Apps you block: password managers, banking, messages you keep private</div>
+      <div><b>Never sent</b>Screen images. Text is read on your Mac and discarded; only redacted lines reach a model</div>
+      <div><b>Never collected</b>Telemetry, analytics, crash reports, usage statistics. This page makes no requests either</div>
+    </div>
+    <div class="perm reveal" data-delay="3">
+      <div><b>Accessibility</b>To read the text field you are typing in, so what you typed joins the activity it belongs to. Secure fields are skipped by the system itself.</div>
+      <div><b>Screen Recording</b>To read window titles and on-screen text in the apps you allow. MORGAN's own windows and blocked apps are excluded.</div>
+      <div><b>Notifications</b>For reminders, if you want them outside the bubble. Off by default for Claude sessions.</div>
+    </div>
+    <p class="muted reveal" style="margin-top:22px;max-width:72ch;font-size:0.95rem">Built on the principles behind the GDPR and the CCPA: data minimisation, local storage, purpose limitation, and your control over retention and deletion. There is no data to sell, so none is sold. Every file MORGAN writes is listed in its documentation.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow reveal">Installation</p>
+      <h2 class="reveal" data-delay="1">Up in two minutes.</h2>
+      <p class="lede reveal" data-delay="2">A single app, no installer, no account. The first launch asks for the two permissions it needs and explains why.</p>
+    </div>
+    <div class="steps reveal" data-delay="1">
+      <div class="step"><div><h3>Download and drag</h3><p>Open <code>Morgan.dmg</code> and drag MORGAN into Applications.</p></div></div>
+      <div class="step"><div><h3>Open it the first time</h3><p>MORGAN is signed by its developer, not through Apple's notary service yet, so macOS asks once. Right-click the app, choose <b>Open</b>, then <b>Open</b> again. After that it launches like any app.</p><pre><code># if macOS says the app is damaged or cannot be checked, clear the quarantine flag once:
+xattr -dr com.apple.quarantine /Applications/Morgan.app</code></pre></div></div>
+      <div class="step"><div><h3>Grant the two permissions</h3><p>System Settings → Privacy &amp; Security → <b>Accessibility</b> and <b>Screen Recording</b>. MORGAN works without them too, but then it cannot read what you type or what is on screen, so the day map stays thin.</p></div></div>
+      <div class="step"><div><h3>Add your AI key (optional)</h3><p>Settings → Brain. Anthropic, OpenAI or Google. Choose an everyday model for the quick work and a deeper one for the day's goals. Tokens and cost are shown in Settings → Usage. Without a key, MORGAN still records, reminds and maps; it just does not write the narratives.</p></div></div>
+      <div class="step"><div><h3>Connect Claude Code (optional)</h3><p>From the folder MORGAN came with: one script wires the hooks, one line registers the tools.</p><pre><code>scripts/install-claude-hooks.sh
+claude mcp add --scope user morgan -- "$PWD/scripts/morgan-mcp"</code></pre></div></div>
+      <div class="step"><div><h3>Keep it running (optional)</h3><p>Launch at login lives in Settings → General. A launch agent that brings MORGAN back after a crash is one script away: <code>scripts/install-launch-agent.sh</code>.</p></div></div>
+    </div>
+    <div class="req reveal" data-delay="2"><span>macOS 14 Sonoma or later</span><span>Apple silicon</span><span>About 9 MB on disk</span><span>No Xcode, no App Store</span></div>
+    <p class="muted reveal" style="margin-top:18px;font-size:0.95rem">Uninstall: quit MORGAN, delete the app and the folder <code>~/Library/Application Support/Morgan</code>. That is all of it.</p>
+  </div>
+</section>
+
+<section id="download" class="download">
+  <div class="wrap">
+    <p class="eyebrow reveal">Download</p>
+    <p class="big reveal" data-delay="1" style="margin-top:12px">Free.</p>
+    <p class="lede reveal" data-delay="2" style="margin:14px auto 0">MORGAN is free to download and use. One disk image, signed, under nine megabytes.</p>
+    <div class="cta reveal" data-delay="3" style="margin-top:26px;justify-content:center;display:flex;gap:12px;flex-wrap:wrap">
+      <a class="btn primary" href="https://github.com/iamaravinds/morgan-site/releases/latest/download/Morgan.dmg">Download Morgan.dmg</a>
+      <a class="btn" href="https://github.com/iamaravinds/morgan-site/releases/latest">Release notes &amp; checksum</a>
+    </div>
+    <p class="meta reveal" data-delay="3">Version 0.1.0 · macOS 14+ · Apple silicon</p>
+  </div>
+</section>
+
+<section id="developer">
+  <div class="wrap">
+    <p class="eyebrow reveal">Developed by</p>
+    <div class="dev reveal" data-delay="1" style="margin-top:14px">
+      <div class="avatar">A</div>
+      <div>
+        <h3>Aravind S</h3>
+        <p class="muted">Built in Swift, in the open terminal, with Claude Code at its side. MORGAN started as a desk pet and became the assistant that keeps the day.</p>
+        <div class="links"><a href="https://github.com/iamaravinds">github.com/iamaravinds</a><a href="https://github.com/iamaravinds/morgan-site">Releases</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap"><span>© 2026 Aravind S · MORGAN</span><span>Your data stays on your Mac. This page makes no requests to anyone.</span></div></footer>
+<script src="morgan.js"></script>
+</body>
+</html>

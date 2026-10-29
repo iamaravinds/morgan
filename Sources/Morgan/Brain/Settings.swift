@@ -55,6 +55,8 @@ struct SettingsData: Codable {
     var llmBaseURL = "http://localhost:11434/v1"
     var llmModel = "llama3.2"
     var llmDeepModel = ""             // the heavier model for day-level reasoning (blank = same as llmModel)
+    var llmAdminKey = ""              // optional Anthropic Admin API key (sk-ant-admin…) for the account's own usage and cost report
+    var llmPriceTable = "claude-opus-5-5=5/25, claude-sonnet-5=3/15, claude-haiku-4-5=1/5, claude-fable-5-1=5/25, gemini-3.8-flash=0.3/2.5, gemini=0.1/0.4"   // USD per million tokens, in/out; estimates you can edit
     var llmMaxTokens = 800
     var llmTemperature: Double = 0.8
     var llmHistoryTurns = 8
@@ -115,8 +117,13 @@ struct SettingsData: Codable {
     var goldfishApps = "Slack, Google Chrome, Chrome, Arc, Safari, Warp, Terminal, iTerm, Ghostty, Cursor, Code, Visual Studio Code, Xcode, Zed, IntelliJ, Notion, Figma, Linear"
     var goldfishLLM = true            // one-line summaries and tags from the LLM (spans of 90 s or more)
     var goldfishAskedPermission = false
-    var goldfishAnnounce = true       // light-yellow spin, a beam, "Work log noted." on every sample
+    var goldfishAnnounce = true       // a short fast spin with a touch of red on every sample
     var goldfishInputs = true         // save what you type (focused text fields, via Accessibility), with its surroundings
+    var goldfishPromises = true       // reminders from messages you send ("I'll share the PR by 3", "let's sync at 4")
+    var retentionSamplesDays = 30     // raw samples expire after this many days (0 = never)
+    var retentionInputsDays = 90      // typed and copied text expires after this many days (0 = never)
+    var retentionArchiveDays = 365    // activities older than this are archived to files and leave the database (0 = never)
+    var lastMaintenance = ""          // yyyy-MM-dd HH:mm of the last nightly pass
     var goldfishAskedAccessibility = false
     var goldfishClipboard = true      // save what you copy, with the app it came from
     var holoMoodColours = true        // MORGAN's light shifts colour with its mood (blue at rest)
@@ -124,6 +131,7 @@ struct SettingsData: Codable {
     var screenInsightMinutes = 10     // at most one insight this often
     var screenBlockedApps = "1Password, Bitwarden, Keychain, Passwords, Messages, WhatsApp, Telegram, Signal, Mail, Outlook, Slack, Discord, Bank, Wallet, PayPal"
     var atHome = false                // pet is parked in the notch (hidden) until brought back
+    var fullScreenScale = 0.65        // the drink-water / stretch light show takes this much of the screen
 
     var tipsEnabled = true            // occasional shortcut / command tips
 

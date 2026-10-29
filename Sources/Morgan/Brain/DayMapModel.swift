@@ -127,13 +127,26 @@ enum DayMapParser {
 
     /// Folders that are containers, not projects.
     static let genericFolders: Set<String> = ["code", "src", "source", "projects", "my-projects", "repos", "repo", "work", "dev", "documents", "desktop", "downloads",
-                                              "home", "~", "", "tmp", "var", "opt", "usr", "library", "applications", "users", "node_modules", "build", "dist", "scripts", "docs"]
+                                              "home", "~", "", "tmp", "var", "opt", "usr", "library", "applications", "users", "node_modules", "build", "dist", "scripts", "docs",
+                                              "handoffs", "general-use", "required", "scratch", "untitled", "new folder", "archive", "backup", "misc", "temp"]
     /// Claude Code's footer and status lines, never content.
-    static let chromeMarks = ["⏵⏵", "esc to interrupt", "shift+tab to cycle", "bypass permissions", "auto mode on", "? for shortcuts", "for agents", "↓ to manage",
-                              "accept edits on", "plan mode on", "to cycle", "ctrl+", "⏺", "tokens", "✻ ", "✶ ", "✢ ", "· esc"]
+    static let chromeMarks = ["⏵⏵", "awaiting input", "esc to interrupt", "shift+tab to cycle", "bypass permissions", "auto mode on", "? for shortcuts", "for agents", "↓ to manage",
+                              "accept edits on", "plan mode on", "to cycle", "ctrl+", "⏺", "tokens", "✻ ", "✶ ", "✢ ", "· esc", "esc to cancel", "press enter", "return to send"]
     static func isChrome(_ line: String) -> Bool {
         let l = line.lowercased()
         return chromeMarks.contains { l.contains($0.lowercased()) } || l.trimmingCharacters(in: .whitespaces).count < 2
+    }
+    /// Text Claude Code injected itself (task notifications, system reminders), never something the user typed.
+    static func isInjected(_ s: String) -> Bool {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.hasPrefix("<") || t.contains("<task-notification>") || t.contains("<system-reminder>") || t.contains("<local-command") || t.contains("<command-name>")
+    }
+    /// A terminal's last line when nothing was typed: the prompt itself, a progress counter, a shell banner.
+    static func isShellNoise(_ s: String, app: String) -> Bool {
+        guard family(of: app) == .terminal || app.lowercased().contains("terminal") else { return false }
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return true }
+        return first(#"git:\(|@[\w.-]+:[~/]|^\d+%|\d+% \(|^Starting |^Receiving objects|^Resolving deltas|^Counting objects|^remote:|^v\d+\.\d+(\.\d+)? [~/]|^Last login|^\[?\d{1,2}:\d{2}(:\d{2})?\]? *$"#, in: t) != nil
     }
     static let spinnerGlyphs = Set("✳✶✻✽✢·*⏺◐◑◒◓⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏●○◉◎✦✧✺✹✸✷✵✴⚡☼☀")
     /// "◐ morgan" → "morgan"; "✳ Application setup" → "Application setup"; returns whether a spinner was there.
@@ -174,7 +187,20 @@ enum DayMapParser {
             let prefix = String(t.split(separator: "-")[0]); return !ticketDeny.contains(prefix)
         }
     }
-    static let repoDenyFirst: Set<String> = ["src", "scripts", "docs", "usr", "users", "etc", "var", "tmp", "lib", "bin", "home", "dev", "opt", "sources", "tests", "test", "build", "node_modules", "api", "v1", "v2", "app", "pages", "components", "assets", "public", "static", "images", "img", "css", "js"]
+    static let repoDenyFirst: Set<String> = ["src", "scripts", "docs", "usr", "users", "etc", "var", "tmp", "lib", "bin", "home", "dev", "opt", "sources", "tests", "test", "build", "node_modules", "api", "v1", "v2", "app", "pages", "components", "assets", "public", "static", "images", "img", "css", "js",
+                                              "release", "releases", "feature", "features", "hotfix", "bugfix", "fix", "chore", "refs", "origin", "upstream", "heads", "tags", "remotes", "main", "master", "develop", "staging", "prod", "production"]
+    /// A reader's label with nothing dangling ("Code · " → "Code").
+    static func tidyLabel(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: .whitespaces)
+        while t.hasSuffix("·") { t = String(t.dropLast()).trimmingCharacters(in: .whitespaces) }
+        return t
+    }
+    /// The wrappers Claude Code puts around pasted text (`<pasted_content id="…">…</pasted_content>`) are not what was typed.
+    static func stripWrappers(_ s: String) -> String {
+        guard s.contains("pasted_content") else { return s }
+        return s.replacingOccurrences(of: #"</?pasted_content[^>]*(?:>|$)"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     static let fileExts = ["swift", "py", "js", "ts", "tsx", "jsx", "go", "rs", "rb", "java", "kt", "md", "json", "yaml", "yml", "toml", "sh", "css", "html", "sql", "c", "h", "cpp", "m", "mm", "txt", "png", "jpg", "svg", "pdf", "xml", "plist", "lock", "cfg", "ini", "env", "scss", "vue", "svelte", "php", "cs", "dart", "ex", "exs", "erl", "hs", "lua", "pl", "r", "scala", "zig", "gradle", "proto"]
     /// owner/repo mentions (in prompts, commands, titles) that are not paths or files.
     static func repos(in s: String) -> [String] {
@@ -196,15 +222,62 @@ enum DayMapParser {
         }
         return out
     }
+    /// "alpha.one", "Alpha One", "@alpha" and "Alpha K" are one person: compare letters only, then first names.
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        func tokens(_ s: String) -> [String] { s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { !$0.isEmpty } }
+        let na = norm(a), nb = norm(b)
+        guard !na.isEmpty, !nb.isEmpty else { return false }
+        if na == nb || (na.count >= 5 && (na.hasPrefix(nb) || nb.hasPrefix(na))) { return true }
+        let ta = tokens(a), tb = tokens(b)
+        if ta.count > 1, ta.count == tb.count, Set(ta) == Set(tb), ta.contains(where: { $0.count >= 3 }) { return true }   // "J-Omicron" / "Omicron J"
+        guard let fa = ta.first, let fb = tb.first, fa.count >= 3 else { return false }
+        // Epsilon / Epsilom, Betatwo / Beta Two: the same first name within one letter, or run together
+        let firstMatch = fa == fb || (fa.count >= 6 && fb.count >= 6 && oneEditApart(fa, fb)) || (ta.count > 1 && fb == ta[0] + ta[1]) || (tb.count > 1 && fa == tb[0] + tb[1])
+        guard firstMatch else { return false }
+        return ta.count == 1 || tb.count == 1 || (ta.count > 1 && tb.count > 1 && (ta[1].hasPrefix(String(tb[1].prefix(1))) || tb[1].hasPrefix(String(ta[1].prefix(1)))))
+    }
+    static func oneEditApart(_ a: String, _ b: String) -> Bool {
+        guard abs(a.count - b.count) <= 1 else { return false }
+        if a.count == b.count { return zip(a, b).filter { $0 != $1 }.count == 1 }
+        let (long, short) = a.count > b.count ? (Array(a), Array(b)) : (Array(b), Array(a))
+        var i = 0, j = 0, skipped = false
+        while i < long.count && j < short.count { if long[i] == short[j] { i += 1; j += 1 } else if skipped { return false } else { skipped = true; i += 1 } }
+        return true
+    }
     static func looksLikeFolder(_ s: String) -> Bool {
-        guard !s.isEmpty, s.count <= 40, !s.contains(" "), s.first?.isLetter == true || s.first == "." else { return false }
+        guard !s.isEmpty, s.count <= 40, !s.contains(" "), s.first?.isLetter == true else { return false }     // ".env" is a file, not a project
+        guard !s.lowercased().hasPrefix("scratch-"), !genericFolders.contains(s.lowercased()) else { return false }
         return s.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }
     }
-    static let notPeople: Set<String> = ["google calendar", "google drive", "jira", "jira cloud", "github", "gitlab", "slackbot", "zoom", "polly", "notion", "figma", "asana", "loom", "trello", "zapier",
-                                         "linear", "sentry", "datadog", "pagerduty", "giphy", "google meet", "outlook calendar", "hubspot", "salesforce", "intercom", "statuspage", "workflow builder", "standuply", "geekbot", "donut"]
+    static let notPeople: Set<String> = ["keka", "thinkspace", "excalidraw", "chatgpt", "claude", "siri", "google calendar", "google drive", "jira", "jira cloud", "github", "gitlab", "slackbot", "zoom", "polly", "notion", "figma", "asana", "loom", "trello", "zapier",
+                                         "linear", "sentry", "datadog", "pagerduty", "giphy", "google meet", "outlook calendar", "hubspot", "salesforce", "intercom", "statuspage", "workflow builder", "standuply", "geekbot", "donut",
+                                         "claude", "claude code", "copilot", "chatgpt", "gemini", "morgan", "hatch", "flock", "hawk", "release calendar", "aravind s"]
+    /// A person's name, not a page or channel title that happens to be capitalised: one to four words, each name-like
+    /// (Capitalised, ALL CAPS, an initial, or a short lowercase handle on its own), no digits, no camelCase, no hyphen
+    /// chains, and none of the common nouns that make "Sample Daily Standup" or "Sample Features" a place, not a person.
     static func looksLikePersonName(_ s: String) -> Bool {
-        first(#"^[A-Z][a-zA-Z'’.-]+(?: [A-Z][a-zA-Z'’.-]*){0,3}$"#, in: s) != nil && s.count <= 40 && !notPeople.contains(s.lowercased())
+        let t = s.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 2, t.count <= 40, !notPeople.contains(t.lowercased()), !t.lowercased().hasSuffix("calendar"),
+              !t.contains(where: \.isNumber), !t.contains("/"), !t.contains("_"), !t.contains("@"), !t.contains("-") else { return false }
+        let words = t.split(separator: " ").map(String.init)
+        guard (1...4).contains(words.count) else { return false }
+        if words.count == 1 { return !nameStops.contains(t.lowercased()) && first(#"^(?:[a-z]{3,16}|[A-Z][a-z'’]{1,20}|[A-Z]{2,12}|(?:Mc|Mac|De|O')[A-Z][a-z]+)$"#, in: t) != nil }
+        for w in words {
+            if nameStops.contains(w.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,"))) { return false }
+            guard first(#"^(?:[A-Z][a-z'’]*\.?|[A-Z]{1,12}\.?|(?:Mc|Mac|De|Di|La|Le|Van|Von|O')[A-Z][a-z]+)$"#, in: w) != nil else { return false }
+        }
+        return true
     }
+    /// Words that never sit in a person's name: they mark channels, canvases, pages and products read as people.
+    static let nameStops: Set<String> = ["request", "requests", "standup", "release", "releases", "feature", "features", "workspace", "test", "tests", "testing", "daily", "weekly", "check", "ask", "website", "web",
+        "calendar", "dashboard", "map", "maps", "protocol", "readme", "rule", "rules", "atlas", "agent", "agents", "analysis", "common", "backend", "frontend", "api", "rest", "architect", "architecture", "associate",
+        "recovery", "codes", "code", "model", "context", "review", "document", "doc", "docs", "page", "pages", "ticket", "tickets", "meeting", "sync", "notes", "note", "plan", "design", "deploy", "build", "bug", "issue",
+        "pr", "pull", "merge", "config", "settings", "server", "client", "agenda", "report", "summary", "thread", "channel", "canvas", "huddle", "list", "board", "team", "group", "project", "sprint", "task", "todo", "poll",
+        "update", "status", "candidate", "interview", "feedback", "resume", "profile", "member", "staff", "app", "apps", "application", "dependency", "dependencies", "reputation", "operations", "placeholder", "platform",
+        "cloud", "functions", "function", "transport", "whiteboard", "system", "plus", "assessments", "assessment", "frequency", "contact", "competitor", "lambda", "aws", "google", "amazon", "jira", "slack", "github",
+        "new", "the", "and", "for", "with", "of", "in", "on", "to", "my", "your", "our", "inc", "ltd", "llc", "pvt", "chat", "chatgpt", "gpt", "ai", "bot", "search", "home", "login", "sign", "untitled", "general", "random",
+        "announcements", "help", "support", "sales", "marketing", "engineering", "product", "hr", "finance", "ops", "devops", "qa", "hotel", "regency", "hyatt", "office", "invoice", "order", "cart", "checkout"]
     static func projectFromPath(_ path: String) -> String {
         var p = path.trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
         while p.hasSuffix("/") { p.removeLast() }
@@ -257,7 +330,7 @@ enum DayMapParser {
                 r.entities[0] = DayEntity(kind: .tool, name: "Claude Code", rel: "uses", weight: 0.5)
                 r.intent = .assisting; r.confidence = 0.8
                 if knownProjects.contains(t.lowercased()) || (looksLikeFolder(t) && t.lowercased() == t) { setProject(t); r.cleanTitle = "claude:\(t.lowercased())"; r.label = "Claude Code · \(t)" }
-                else { r.cleanTitle = "claude:\(t.lowercased())"; r.label = "Claude Code · \(t)"; if !t.isEmpty { add(DayEntity(kind: .topic, name: t, rel: "about", weight: 1.2)) } }
+                else { r.cleanTitle = "claude:\(t.lowercased())"; r.label = "Claude Code · \(t)"; if !t.isEmpty, t.lowercased() != "claude code", t.lowercased() != "claude" { add(DayEntity(kind: .topic, name: t, rel: "about", weight: 1.2)) } }
                 for p in typedClean { evidence("prompt: " + p.replacingOccurrences(of: "\n", with: " ")) }
                 if hasErrors(lines) { r.intent = .debugging; r.confidence = 0.6 }
             } else {
@@ -327,7 +400,7 @@ enum DayMapParser {
             r.intent = .communicating; r.confidence = 0.85
             let name = #"[A-Z][a-zA-Z'’.-]+(?: [A-Z][a-zA-Z'’.-]+){0,2}"#
             for line in lines {
-                for m in matches("^(\(name))\\s{1,4}(?:\\d{1,2}:\\d{2}(?:\\s?[AP]M)?|[A-Z]{2,4}$)", in: line) where !["Today", "Yesterday", "New", "Slack", "Thread", "Reply"].contains(m[1]) {
+                for m in matches("^(\(name))\\s{1,4}(?:\\d{1,2}:\\d{2}(?:\\s?[AP]M)?|[A-Z]{2,4}$)", in: line) where !["Today", "Yesterday", "New", "Slack", "Thread", "Reply"].contains(m[1]) && looksLikePersonName(m[1]) {
                     let p = DayEntity(kind: .person, name: m[1], rel: "with", weight: 1.5); add(p)
                     if let who, who.kind == .channel { link(p, who, "in") }
                 }
@@ -389,8 +462,10 @@ enum DayMapParser {
             for t in typedClean {
                 let s = t.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
                 let words = s.split(separator: " ").count
-                let searchy = !s.hasPrefix("copied:") && s.count <= 60 && words <= 6 && !s.contains("://") && !s.hasSuffix(".") && !s.contains(". ") && r.family != .dashboard
-                if searchy { add(DayEntity(kind: .search, name: s, rel: "about", weight: 1.3)); evidence("searched: " + s); if r.intent == .browsing { r.intent = .researching; r.confidence = max(r.confidence, 0.6) } }
+                let domainLike = words == 1 && first(#"^[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$"#, in: s.lowercased()) != nil
+                let searchy = !s.hasPrefix("copied:") && s.count <= 60 && words <= 6 && !s.contains("://") && !s.hasSuffix(".") && !s.contains(". ") && r.family != .dashboard && !domainLike
+                if domainLike { let host = String(s.lowercased().split(separator: "/").first ?? Substring(s)); add(DayEntity(kind: .site, name: host, rel: "about", weight: 1)); evidence("went to: " + s) }
+                else if searchy { add(DayEntity(kind: .search, name: s, rel: "about", weight: 1.3)); evidence("searched: " + s); if r.intent == .browsing { r.intent = .researching; r.confidence = max(r.confidence, 0.6) } }
                 else { evidence((s.hasPrefix("copied:") ? "" : "typed: ") + s) }
                 for repo in repos(in: s) { add(DayEntity(kind: .repo, name: repo, rel: "mentions", weight: 1)) }
             }
@@ -408,7 +483,7 @@ enum DayMapParser {
             for f in files.prefix(2) { add(DayEntity(kind: .file, name: f, rel: "about", weight: 1.2, meta: ["ext": String(f.split(separator: ".").last ?? "")])); evidence("file: " + f) }
             for tk in tickets(in: t) { add(DayEntity(kind: .ticket, name: tk, rel: "about", weight: 1.5)) }
             r.cleanTitle = proj.isEmpty ? "editor:\(t.lowercased().prefix(60))" : "editor:\(proj.lowercased())"
-            r.label = proj.isEmpty ? "\(app) · \(files.first ?? t)" : "\(app) · \(proj)" + (files.first.map { " · \($0)" } ?? "")
+            r.label = proj.isEmpty ? ((files.first ?? t).isEmpty ? app : "\(app) · \(files.first ?? t)") : "\(app) · \(proj)" + (files.first.map { " · \($0)" } ?? "")
             let lower = t.lowercased()
             if hasErrors(lines) { r.intent = .debugging; r.confidence = 0.65 }
             else if lower.contains("test") || lower.contains("spec.") { r.intent = .building; r.confidence = 0.55 }

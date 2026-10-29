@@ -134,16 +134,16 @@ final class Brain: ObservableObject {
         heartbeats += 1
         let now = Date()
         goldfish.tick(now: now)                                                // the day map records even while parked (quietly)
-        if settings.data.atHome || pet?.travelling == true { return }        // parked in the notch: quiet
-        // hidden window
+        let parked = settings.data.atHome || pet?.travelling == true
+        var hiddenNow = false
         if let h = hiddenUntil {
-            if now >= h { hiddenUntil = nil; pet?.show(); say(line("wake") ?? "Back!", wave: true) }
-            else { return }
+            if now >= h { hiddenUntil = nil; if !parked { pet?.show(); say(line("wake") ?? "Back!", wave: true) } } else { hiddenNow = true }
         }
-        // explicit reminders (always fire, even in quiet hours)
+        // explicit reminders: always, even in quiet hours, hidden for a while, or parked in the notch
         for r in memory.popDueReminders(now: now) {
             var text = line("reminder_fire", vars: ["text": r.text]) ?? "⏰ \(r.text)"
             if let lbl = r.recurLabel { text += "\n(\(lbl))" }
+            if let c = r.context { text += "\n\(c)" }
             let rtext = r.text
             say(text, wave: false, sound: settings.data.reminderSound, duration: 22,
                 actionLabel: "Snooze 10 min") { [weak self] in
@@ -152,6 +152,12 @@ final class Brain: ObservableObject {
             }
             Notifier.shared.post(title: settings.petName, body: r.text)
             memory.bump("remindersFired")
+        }
+        if hiddenNow { return }
+        if parked {                                                            // parked in the notch: the health nags still come as bubbles, the rest stays quiet
+            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+            if idle < Double(max(1, settings.data.sleepAfterMinutes)) * 60, !settings.isQuietHours, focus == nil { checkIntervalReminders(now: now) }
+            return
         }
         focusTick(now: now)                                                    // focus / break countdown (runs even when idle)
         temperTick()
@@ -230,7 +236,7 @@ final class Brain: ObservableObject {
     /// A drawing sent over MCP (morgan_draw): on the pet's canvas, or across the whole screen.
     func playDrawing(_ spec: HoloDrawing) -> String? {
         guard let pet else { return "The pet isn't on screen." }
-        if spec.screen && settings.data.fullScreenEffects {
+        if spec.screen && settings.data.fullScreenEffects && !PresentationGuard.presenting() {
             guard !pet.travelling else { return "Busy with a full-screen animation; try again in a few seconds." }
             pet.lightShow(spec, hero: settings.character) {}
         } else {
@@ -424,10 +430,11 @@ final class Brain: ObservableObject {
             if now.timeIntervalSince(last) >= Double(minutes) * 60 {
                 memory.markFired(key, at: now)
                 unacknowledgedNags += 1
-                raiseTemper(0.15 * Double(unacknowledgedNags), reason: "ignored")               // every unanswered nag, hotter each time
+                if temper < 0.35 { raiseTemper(0.05, reason: "ignored") }                         // an unanswered nag: a little, never past irritated
                 memory.bump("\(key)Reminders")
-                if settings.data.fullScreenEffects, key == "water" || key == "stretch", let pet {
-                    // MORGAN takes the whole screen for these two: the glyph and the words in light, then the bubble
+                if settings.data.fullScreenEffects, !settings.data.atHome, key == "water" || key == "stretch", let pet, !PresentationGuard.presenting() {
+                    // MORGAN takes the screen for these two (at the size set in Reminders): the glyph and the words in light, then the bubble.
+                    // Never over a meeting, a call or a full-screen app, and not while parked in the notch.
                     pet.spread(water: key == "water", hero: settings.character) { [weak self] in
                         guard let self else { return }
                         say(line(key) ?? "\(key.capitalized) time!", wave: false, sound: d.reminderSound, duration: 14)
@@ -921,7 +928,7 @@ final class Brain: ObservableObject {
     // MARK: Screen awareness
 
     func scanScreen(announce: Bool) {
-        guard let pet else { return }
+        guard pet != nil else { return }
         memory.bump("screenScans")
         readFrontWindow { [weak self] snap in
             guard let self else { return }

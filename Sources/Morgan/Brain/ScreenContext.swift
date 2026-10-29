@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import CoreGraphics
 import Vision
 
@@ -58,10 +59,57 @@ enum ScreenContext {
         return nil
     }
 
-    /// Capture a screen region (CG top-left coords). Needs Screen Recording permission.
+    /// Capture a screen region (CG top-left coords) with ScreenCaptureKit, leaving Morgan's own windows out. Needs Screen
+    /// Recording permission. Called off the main thread (it waits for the capture); nil when permission or the display is missing.
     static func capture(_ rect: CGRect, belowWindow: CGWindowID = kCGNullWindowID) -> CGImage? {
-        let list: CGWindowListOption = belowWindow == kCGNullWindowID ? [.optionOnScreenOnly] : [.optionOnScreenBelowWindow]
-        return CGWindowListCreateImage(rect, list, belowWindow, [.boundsIgnoreFraming, .bestResolution])
+        guard !Thread.isMainThread else { return nil }
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: CGImage?
+        Task {
+            defer { sem.signal() }
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard let display = content.displays.first(where: { $0.frame.intersects(rect) }) ?? content.displays.first else { return }
+                let mine = content.windows.filter { $0.owningApplication?.processID == getpid() }
+                let filter = SCContentFilter(display: display, excludingWindows: mine)
+                let cfg = SCStreamConfiguration()
+                let local = CGRect(x: rect.minX - display.frame.minX, y: rect.minY - display.frame.minY, width: rect.width, height: rect.height)
+                    .intersection(CGRect(origin: .zero, size: display.frame.size))
+                guard local.width > 8, local.height > 8 else { return }
+                let scale = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == display.displayID }?.backingScaleFactor ?? 2
+                cfg.sourceRect = local
+                cfg.width = Int(local.width * scale); cfg.height = Int(local.height * scale)
+                cfg.showsCursor = false
+                cfg.captureResolution = .best
+                result = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+            } catch { }
+        }
+        _ = sem.wait(timeout: .now() + 4)
+        return result
+    }
+
+    /// One window of ours as a PNG, through ScreenCaptureKit, whatever Space it is on (for scripted checks). Off the main thread.
+    static func snapshot(windowNumber: Int, to path: String) -> String {
+        guard !Thread.isMainThread else { return "call off the main thread" }
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var outcome = "no capture"
+        Task {
+            defer { sem.signal() }
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                guard let win = content.windows.first(where: { Int($0.windowID) == windowNumber }) else { outcome = "window \(windowNumber) not found"; return }
+                let filter = SCContentFilter(desktopIndependentWindow: win)
+                let cfg = SCStreamConfiguration()
+                cfg.width = Int(win.frame.width * 2); cfg.height = Int(win.frame.height * 2); cfg.showsCursor = false; cfg.captureResolution = .best
+                let img = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+                let rep = NSBitmapImageRep(cgImage: img)
+                guard let png = rep.representation(using: .png, properties: [:]) else { outcome = "no png"; return }
+                try png.write(to: URL(fileURLWithPath: path))
+                outcome = "saved \(img.width)×\(img.height) to \(path)"
+            } catch { outcome = "failed: \(error.localizedDescription)" }
+        }
+        _ = sem.wait(timeout: .now() + 8)
+        return outcome
     }
 
     /// The frontmost app's front window (owner, title, bounds). Titles are empty without Screen Recording permission.

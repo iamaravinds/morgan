@@ -508,6 +508,7 @@ final class PetWindowController {
 
     private var journeyPanel: JourneyPanel?
     private var journeyTimer: Timer?
+    private var journeyLastTick = Date()
     private var journeyFrames: [JourneyFrame] = []
     private var journeyIndex = 0
     private(set) var travelling = false
@@ -570,7 +571,7 @@ final class PetWindowController {
         guard !travelling, let screen = panel.screen ?? NSScreen.main else { completion(); return }
         vm.cancelTrick(); hideBubble(); hideNews(); hideHistory(); hideTodos(); hideClaude()
         let frames = Journeys.spread(water: water, feet: feetPoint(on: screen), bounds: CGRect(origin: .zero, size: screen.frame.size), heat: vm.holo.temper,
-                                     tint: settings.data.holoMoodColours ? .full(water ? .cool : .alert) : .none)
+                                     tint: settings.data.holoMoodColours ? .full(water ? .cool : .alert) : .none, size: max(0.4, min(1, settings.data.fullScreenScale)))
         panel.orderOut(nil)
         runJourney(frames, hero: hero, on: screen) { [weak self] in
             guard let self else { return }
@@ -605,34 +606,36 @@ final class PetWindowController {
         jp.orderFrontRegardless()
         journeyTimer?.invalidate()
         let started = Date()
-        var lastTick = Date()
+        journeyLastTick = Date()
         journeyTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / Journeys.fps, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
-            if JourneyView.profile {
-                let gap = Date().timeIntervalSince(lastTick) * 1000
-                if gap > 120 { fputs(String(format: "[profile] journey tick gap %.0f ms at frame %d/%d\n", gap, journeyIndex, journeyFrames.count), stderr) }
-                lastTick = Date()
+            Task { @MainActor in                                           // a hop, never an assumption: the runtime's executor check has crashed in callbacks
+                if JourneyView.profile {
+                    let gap = Date().timeIntervalSince(self.journeyLastTick) * 1000
+                    if gap > 120 { fputs(String(format: "[profile] journey tick gap %.0f ms at frame %d/%d\n", gap, self.journeyIndex, self.journeyFrames.count), stderr) }
+                    self.journeyLastTick = Date()
+                }
+                // elapsed-time driven: if drawing lags, skip frames rather than stretch the trip (sounds of skipped frames still fire)
+                let target = min(self.journeyFrames.count, Int(Date().timeIntervalSince(started) * Journeys.fps) + 1)
+                if self.journeyIndex >= self.journeyFrames.count {
+                    self.journeyTimer?.invalidate(); self.journeyTimer = nil
+                    let t0 = CFAbsoluteTimeGetCurrent()
+                    jp.orderOut(nil); self.journeyPanel = nil; self.travelling = false
+                    self.journeyFrames = []
+                    completion()
+                    if JourneyView.profile { fputs(String(format: "[profile] journey hand-back %.0f ms\n", (CFAbsoluteTimeGetCurrent() - t0) * 1000), stderr) }
+                    return
+                }
+                while self.journeyIndex < target - 1, self.journeyIndex < self.journeyFrames.count - 1 {
+                    if let snd = self.journeyFrames[self.journeyIndex].sound, self.settings.data.soundsEnabled, self.settings.data.trickSounds { SFX.shared.play(snd, volume: self.settings.data.trickGain) }
+                    self.journeyIndex += 1
+                }
+                let f = self.journeyFrames[self.journeyIndex]
+                if let snd = f.sound, self.settings.data.soundsEnabled, self.settings.data.trickSounds { SFX.shared.play(snd, volume: self.settings.data.trickGain) }
+                jp.canvas.frame_ = f
+                jp.canvas.needsDisplay = true
+                self.journeyIndex += 1
             }
-            // elapsed-time driven: if drawing lags, skip frames rather than stretch the trip (sounds of skipped frames still fire)
-            let target = min(journeyFrames.count, Int(Date().timeIntervalSince(started) * Journeys.fps) + 1)
-            if journeyIndex >= journeyFrames.count {
-                t.invalidate(); journeyTimer = nil
-                let t0 = CFAbsoluteTimeGetCurrent()
-                jp.orderOut(nil); journeyPanel = nil; travelling = false
-                journeyFrames = []
-                completion()
-                if JourneyView.profile { fputs(String(format: "[profile] journey hand-back %.0f ms\n", (CFAbsoluteTimeGetCurrent() - t0) * 1000), stderr) }
-                return
-            }
-            while journeyIndex < target - 1, journeyIndex < journeyFrames.count - 1 {
-                if let snd = journeyFrames[journeyIndex].sound, settings.data.soundsEnabled, settings.data.trickSounds { SFX.shared.play(snd, volume: settings.data.trickGain) }
-                journeyIndex += 1
-            }
-            let f = journeyFrames[journeyIndex]
-            if let snd = f.sound, settings.data.soundsEnabled, settings.data.trickSounds { SFX.shared.play(snd, volume: settings.data.trickGain) }
-            jp.canvas.frame_ = f
-            jp.canvas.needsDisplay = true
-            journeyIndex += 1
         }
     }
 

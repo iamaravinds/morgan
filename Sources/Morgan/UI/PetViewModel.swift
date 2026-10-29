@@ -102,7 +102,11 @@ final class PetViewModel: ObservableObject {
         holo.talking = (talkingUntil ?? .distantPast) > now
         holo.happy = (happyUntil ?? .distantPast) > now || (wavingUntil ?? .distantPast) > now
         if holo.lowPower != sleeping { holo.lowPower = sleeping }
+        if held, NSEvent.pressedMouseButtons == 0 { held = false }                 // a drag whose mouse-up never arrived: not held any more
         guard let t = holoTrick else { return }
+        if now.timeIntervalSinceReferenceDate - holoTrickStart > t.duration + 5 {     // a scene never outlives itself, whatever went wrong
+            holoTrick = nil; holo.finishTrick(); if expanded { expanded = false }; onTrickEnd?(); return
+        }
         if let b = t.beat(at: now.timeIntervalSinceReferenceDate - holoTrickStart) {
             if b.index != holoBeatFired {
                 holoBeatFired = b.index

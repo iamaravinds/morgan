@@ -20,7 +20,7 @@ your test results, Claude's mascot. Plug in a free LLM and it talks back, with a
   lines, acted out, never quoted.
 - **It nags with style.** Water, stretch, posture, eyes, stand up. Ignore it and the light warms up and the lines get
   shorter. Answer it and it cools down. Two nags take the whole screen.
-- **It works with Claude, both ways.** Claude Code reaches it over MCP: to-dos, reminders, notes, a word in your ear
+- **It works with Claude, both ways.** Claude Code reaches it over MCP: every report the day map can write (a day, a week, a month, all time, one person or thing), to-dos, reminders, notes, a word in your ear
   when a session finishes or needs you, its token pace, and drawings of what it's doing. Say `ask claude …` and Morgan
   asks Claude Code and reads you the answer.
 - **It reads the room.** Thirty seconds on one screen and it has an opinion about it. Names, numbers and identifiers are
@@ -28,19 +28,23 @@ your test results, Claude's mascot. Plug in a free LLM and it talks back, with a
 - **It understands your day.** Every 30 seconds it reads what you're doing in Slack, the browser, the terminal, the
   editor and Claude, not just which app is open: the channel and who's in it, the PR, the ticket, the repo you cloned,
   the command that failed, what you typed and copied. Every node is classified, linked only to what it's really about,
-  and the deep model threads it all into goals: what you were trying to do, how far you got, with whom. A native Day Map
-  window: the memory map as glowing orbs, a narrative of the day, goals, a timeline, and a vector database behind the search. Ask `what did I do today`, or let Claude read it.
+  and the deep model threads it all into goals: what you were trying to do, how far you got, with whom. A native window:
+  the memory map in 3D as glowing spheres you can orbit, a narrative of the day, goals with the why behind them, a timeline, and a
+  vector database behind the search. Ask `what did I do today`, or let Claude read it.
 - **It keeps your day.** Reminders in plain English, notes, to-dos, a focus timer that stands guard, a morning brief,
   tech headlines, and a searchable history of everything you two said.
 
 ## Get it running
+
+There is a disk image for people who just want the app (`scripts/make-dmg.sh` makes it, `scripts/release.sh` publishes it) and a product page in `site/` with the install guide. From source:
+
 
 ```bash
 ./scripts/run.sh          # builds build/Morgan.app with the Command Line Tools and launches it
 ./scripts/install.sh      # optional: copy to /Applications so it can launch at login
 ```
 
-Settings → Brain for the LLM (Anthropic: Claude Sonnet 5 every day, Opus 5.5 as the deep model for the day map; Gemini's free tier also works), Settings → General → Dev buddy for the Claude hooks.
+Settings → Brain for the LLM (Anthropic: Claude Haiku 4.5 every day, Sonnet 5 as the deep model for the day map; Gemini's free tier also works), Settings → General → Dev buddy for the Claude hooks.
 
 ## Read more
 

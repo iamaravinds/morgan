@@ -2,30 +2,11 @@ import SwiftUI
 import AVFoundation
 import ServiceManagement
 
-struct SettingsView: View {
-    @ObservedObject var settings: Settings
-    @ObservedObject var memory: MemoryStore
-    @ObservedObject var presets: Presets
-    unowned let brain: Brain
-
-    var body: some View {
-        TabView {
-            GeneralTab(settings: settings, brain: brain).tabItem { Label("General", systemImage: "gearshape") }
-            CharacterTab(settings: settings).tabItem { Label("Character", systemImage: "person.crop.square") }
-            RemindersTab(settings: settings, memory: memory).tabItem { Label("Reminders", systemImage: "bell") }
-            SoundsTab(settings: settings).tabItem { Label("Sounds", systemImage: "speaker.wave.2") }
-            BrainTab(settings: settings, brain: brain).tabItem { Label("Brain", systemImage: "brain") }
-            MemoryTab(settings: settings, memory: memory).tabItem { Label("Memory", systemImage: "archivebox") }
-            PresetsTab(settings: settings, presets: presets, brain: brain).tabItem { Label("Presets", systemImage: "text.bubble") }
-            FunTab(settings: settings, memory: memory, brain: brain).tabItem { Label("Fun", systemImage: "sparkles") }
-        }
-        .frame(width: 600, height: 540)
-    }
-}
+// The settings panes. They live in Morgan's window (UI/DayMapWindow.swift) beside the day map.
 
 // MARK: - General
 
-private struct GeneralTab: View {
+struct GeneralTab: View {
     @ObservedObject var settings: Settings
     unowned let brain: Brain
     @State private var loginError = ""
@@ -138,8 +119,9 @@ private struct GeneralTab: View {
                 }.disabled(!settings.data.goldfishEnabled)
                 TextField("Apps to watch (comma separated; matched by name)", text: $settings.data.goldfishApps).disabled(!settings.data.goldfishEnabled)
                 Toggle("Let the models summarise each activity (everyday model) and thread the day into goals (deep model)", isOn: $settings.data.goldfishLLM).disabled(!settings.data.goldfishEnabled)
-                Toggle("Spin up in light yellow, beam for a second and say “Work log noted.” on every sample", isOn: $settings.data.goldfishAnnounce).disabled(!settings.data.goldfishEnabled)
+                Toggle("A short fast spin with a touch of red on every sample (no words)", isOn: $settings.data.goldfishAnnounce).disabled(!settings.data.goldfishEnabled)
                 Toggle("Save what I type, anywhere (Slack, Claude, browser address bar and search boxes, any text field), with what is around it", isOn: $settings.data.goldfishInputs).disabled(!settings.data.goldfishEnabled)
+                Toggle("Pick up reminders from messages I send (“I'll share the PR by 3”, “let's sync at 4”, “will check tomorrow morning”): set for that time, announced once so a wrong one can be cancelled", isOn: $settings.data.goldfishPromises).disabled(!settings.data.goldfishEnabled || !settings.data.goldfishInputs)
                 Toggle("Save what I copy (clipboard text, with the app it came from; never anything that looks like a key or password)", isOn: $settings.data.goldfishClipboard).disabled(!settings.data.goldfishEnabled)
                 HStack {
                     Button("Grant Accessibility…") { TypingWatcher.requestTrust() }
@@ -151,6 +133,9 @@ private struct GeneralTab: View {
                     Text(ScreenContext.hasCapturePermission() ? "Screen Recording: granted" : "Screen Recording: not granted (titles and text stay empty)").font(.caption).foregroundStyle(.secondary)
                 }
                 Text("Stored: app, window title, a one-line summary, tags, keywords and an embedding per activity; the people and things seen; what you typed with its field, window and page. Never the raw screen text, never password or code fields, and emails, phone numbers and ids are scrubbed. Say “what did I do today”.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Data & retention") {
+                DataFootprintView(settings: settings)
             }
             Section("Screen awareness") {
                 Toggle("Know which app and window is in front (context for chat)", isOn: $settings.data.screenAwareEnabled)
@@ -215,7 +200,7 @@ private struct GeneralTab: View {
 
 // MARK: - Character
 
-private struct CharacterTab: View {
+struct CharacterTab: View {
     @ObservedObject var settings: Settings
 
     var body: some View {
@@ -267,7 +252,7 @@ private struct CharacterTab: View {
 
 // MARK: - Reminders
 
-private struct RemindersTab: View {
+struct RemindersTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var memory: MemoryStore
 
@@ -281,6 +266,14 @@ private struct RemindersTab: View {
                 row("🚶 Stand up & walk", $settings.data.standupEnabled, $settings.data.standupMinutes)
                 Text("Say \"drank water\" to the pet to reset the water timer early.").font(.caption).foregroundStyle(.secondary)
             }
+            Section("Full-screen reminders") {
+                Toggle("Drink-water and stretch reminders fly out over the screen in light (never during a meeting, a call or a full-screen app)", isOn: $settings.data.fullScreenEffects)
+                HStack {
+                    Text("Size")
+                    Slider(value: $settings.data.fullScreenScale, in: 0.4...1.0, step: 0.05).disabled(!settings.data.fullScreenEffects)
+                    Text("\(Int((settings.data.fullScreenScale * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing).foregroundStyle(.secondary)
+                }
+            }
             Section("Your reminders (\(memory.data.reminders.count))") {
                 if memory.data.reminders.isEmpty {
                     Text("None. Tell the pet: \"remind me to call mom in 30 minutes\" or \"remind me to stand up at 3pm\".").foregroundStyle(.secondary)
@@ -290,6 +283,7 @@ private struct RemindersTab: View {
                         VStack(alignment: .leading) {
                             Text(r.text)
                             Text(r.fireAt, style: .relative).font(.caption).foregroundStyle(.secondary) + Text(" · " + r.fireAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                            if let c = r.context { Text(c).font(.caption2).foregroundStyle(.tertiary) }
                         }
                         Spacer()
                         Button(role: .destructive) { memory.removeReminder(id: r.id) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
@@ -312,7 +306,7 @@ private struct RemindersTab: View {
 
 // MARK: - Sounds
 
-private struct SoundsTab: View {
+struct SoundsTab: View {
     @ObservedObject var settings: Settings
 
     var body: some View {
@@ -357,7 +351,7 @@ private struct SoundsTab: View {
 
 // MARK: - Brain (LLM)
 
-private struct BrainTab: View {
+struct BrainTab: View {
     @ObservedObject var settings: Settings
     unowned let brain: Brain
     @State private var testResult = ""
@@ -370,7 +364,7 @@ private struct BrainTab: View {
         Quick(id: "Groq", provider: "openai", url: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant", note: "Free tier, very fast. Key from console.groq.com"),
         Quick(id: "OpenRouter", provider: "openai", url: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.2-3b-instruct:free", note: "Many free ':free' models."),
         Quick(id: "Gemini", provider: "gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash", note: "Gemini 3.8 Flash, native API. Key from aistudio.google.com → paste below."),
-        Quick(id: "Anthropic", provider: "anthropic", url: "https://api.anthropic.com", model: "claude-sonnet-5", note: "Claude Sonnet 5 for everyday replies; Opus 5.5 as the deep model for the day map's reasoning. Key from console.anthropic.com → paste below."),
+        Quick(id: "Anthropic", provider: "anthropic", url: "https://api.anthropic.com", model: "claude-haiku-4-5-20251001", note: "Claude Haiku 4.5 for everyday replies and activity summaries; Sonnet 5 as the deep model that threads the day. Key from console.anthropic.com → paste below."),
     ]
 
     var body: some View {
@@ -391,7 +385,7 @@ private struct BrainTab: View {
                             settings.data.llmProvider = q.provider
                             settings.data.llmBaseURL = q.url
                             settings.data.llmModel = q.model
-                            settings.data.llmDeepModel = q.provider == "anthropic" ? "claude-opus-5-5" : ""
+                            settings.data.llmDeepModel = q.provider == "anthropic" ? "claude-sonnet-5" : ""
                             testResult = q.note
                         }
                     }
@@ -409,7 +403,7 @@ private struct BrainTab: View {
                             }
                         }
                         Section("Anthropic") {
-                            ForEach(["claude-sonnet-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
+                            ForEach(["claude-haiku-4-5-20251001", "claude-sonnet-5", "claude-opus-5-5"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
                         }
                         Section("Groq / OpenRouter / Ollama") {
                             ForEach(["llama-3.1-8b-instant", "meta-llama/llama-3.2-3b-instruct:free", "llama3.2"], id: \.self) { m in Button(m) { settings.data.llmModel = m } }
@@ -449,7 +443,7 @@ private struct BrainTab: View {
 
 // MARK: - Memory
 
-private struct MemoryTab: View {
+struct MemoryTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var memory: MemoryStore
     @State private var newFact = ""
@@ -499,7 +493,7 @@ private struct MemoryTab: View {
 
 // MARK: - Presets
 
-private struct PresetsTab: View {
+struct PresetsTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var presets: Presets
     unowned let brain: Brain
@@ -561,7 +555,7 @@ private struct PresetsTab: View {
 
 // MARK: - Fun (tricks + news)
 
-private struct FunTab: View {
+struct FunTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var memory: MemoryStore
     unowned let brain: Brain
@@ -655,5 +649,126 @@ private struct FunTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Usage & cost
+
+struct UsageView: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject private var usage = LLMUsage.shared
+    private var table: String { settings.data.llmPriceTable }
+    var body: some View {
+        let today = usage.totals(since: Calendar.current.startOfDay(for: Date()), table: table)
+        let week = usage.totals(since: Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: Date())), table: table)
+        let all = usage.totals(since: nil, table: table)
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+            GridRow { Text("").font(.caption); Text("Calls").font(.caption).foregroundStyle(.secondary); Text("Tokens in").font(.caption).foregroundStyle(.secondary); Text("Tokens out").font(.caption).foregroundStyle(.secondary); Text("Est. cost").font(.caption).foregroundStyle(.secondary) }
+            ForEach([("Today", today), ("Last 7 days", week), ("All time", all)], id: \.0) { name, t in
+                GridRow {
+                    Text(name)
+                    Text("\(t.calls)").monospacedDigit()
+                    Text(LLMUsage.compact(t.input)).monospacedDigit()
+                    Text(LLMUsage.compact(t.output)).monospacedDigit()
+                    Text(LLMUsage.money(t.cost) + (t.unpriced.isEmpty ? "" : " +?")).monospacedDigit().foregroundStyle(t.cost > 0 ? .primary : .secondary)
+                }
+            }
+        }
+        let models = usage.byModel(table: table)
+        if !models.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(models, id: \.model) { m in
+                    HStack { Text(m.model).font(.callout); Spacer(); Text("\(m.calls) calls · \(LLMUsage.compact(m.tokens)) tokens · \(m.cost.map(LLMUsage.money) ?? "price unknown")").font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+                }
+            }
+        }
+        TextField("Prices (USD per million tokens, model=in/out)", text: $settings.data.llmPriceTable)
+        Text("Estimates from the prices above; edit them when they change. Cache reads are counted at a tenth of the input price, cache writes at a quarter more. Counting since \(usage.firstDay ?? "the first call").")
+            .font(.caption).foregroundStyle(.secondary)
+        if !usage.rateLimit.isEmpty {
+            let rem = usage.rateLimit["anthropic-ratelimit-tokens-remaining"] ?? usage.rateLimit["anthropic-ratelimit-input-tokens-remaining"] ?? "?"
+            let lim = usage.rateLimit["anthropic-ratelimit-tokens-limit"] ?? usage.rateLimit["anthropic-ratelimit-input-tokens-limit"] ?? "?"
+            let req = usage.rateLimit["anthropic-ratelimit-requests-remaining"] ?? "?", reql = usage.rateLimit["anthropic-ratelimit-requests-limit"] ?? "?"
+            Text("Rate-limit headroom after the last call: \(rem) of \(lim) tokens per minute, \(req) of \(reql) requests per minute.").font(.caption).foregroundStyle(.secondary)
+        }
+        Text("Remaining credits: not available. Anthropic's standard API key does not report balance or credits (only the Admin API reports an organisation's spend), so the cost above is Morgan's own count.")
+            .font(.caption).foregroundStyle(.secondary)
+        HStack { Button("Reset counters") { usage.reset() }; if let at = usage.lastCallAt { Text("Last call \(at.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) } }
+    }
+}
+
+/// The Usage pane: Morgan's own count, and the account's report from Anthropic when an Admin key is given.
+struct UsagePane: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject private var usage = LLMUsage.shared
+    @State private var fetching = false
+    var body: some View {
+        Form {
+            Section("What Morgan used (its own count)") { UsageView(settings: settings) }
+            Section("Your Anthropic account") {
+                SecureField("Admin API key (sk-ant-admin…, from console.anthropic.com → Settings → Admin keys; kept in settings.json)", text: $settings.data.llmAdminKey)
+                HStack {
+                    Button(fetching ? "Fetching…" : "Fetch the last 30 days") {
+                        fetching = true
+                        Task { await usage.fetchOrg(adminKey: settings.data.llmAdminKey); fetching = false }
+                    }.disabled(fetching || settings.data.llmAdminKey.isEmpty)
+                    if let at = usage.org?.fetchedAt { Text("Fetched \(at.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+                }
+                if !usage.orgError.isEmpty { Text(usage.orgError).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
+                if let o = usage.org {
+                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                        GridRow { Text("Model").font(.caption).foregroundStyle(.secondary); Text("Input").font(.caption).foregroundStyle(.secondary); Text("Cache read").font(.caption).foregroundStyle(.secondary); Text("Cache write").font(.caption).foregroundStyle(.secondary); Text("Output").font(.caption).foregroundStyle(.secondary) }
+                        ForEach(o.models, id: \.model) { m in
+                            GridRow { Text(m.model); Text(LLMUsage.compact(m.input)).monospacedDigit(); Text(LLMUsage.compact(m.cacheRead)).monospacedDigit(); Text(LLMUsage.compact(m.cacheWrite)).monospacedDigit(); Text(LLMUsage.compact(m.output)).monospacedDigit() }
+                        }
+                    }
+                    if let c = o.costUSD { LabeledContent("Cost, last 30 days (as reported)", value: LLMUsage.money(c)) }
+                    ForEach(o.costLines, id: \.0) { l in LabeledContent(l.0, value: LLMUsage.money(l.1)).font(.callout) }
+                    Text("From Anthropic's usage and cost reports for the whole organisation (every key), daily buckets, UTC days.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("A regular API key cannot read its own usage or balance; Anthropic exposes them only through the Admin API. Paste an Admin key to see the organisation's tokens by model and its cost for the last 30 days. Credits or balance are not reported by either API.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Data & retention
+
+/// What the day map weighs on disk and how long it keeps what; the nightly pass can be run from here.
+struct DataFootprintView: View {
+    @ObservedObject var settings: Settings
+    @State private var line = "…"
+    @State private var report = ""
+    @State private var running = false
+    private var store: GoldfishStore? { (NSApp.delegate as? AppDelegate)?.brain.goldfish.store }
+    var body: some View {
+        Text(line).font(.caption).foregroundStyle(.secondary).onAppear(perform: refresh)
+        HStack(spacing: 6) {
+            Text("Keep raw samples"); TextField("", value: $settings.data.retentionSamplesDays, format: .number).frame(width: 46).multilineTextAlignment(.trailing); Text("days").foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text("typed & copied"); TextField("", value: $settings.data.retentionInputsDays, format: .number).frame(width: 46).multilineTextAlignment(.trailing); Text("days").foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text("archive activities after"); TextField("", value: $settings.data.retentionArchiveDays, format: .number).frame(width: 54).multilineTextAlignment(.trailing); Text("days · 0 = never").foregroundStyle(.secondary)
+        }
+        HStack {
+            Button(running ? "Running…" : "Run maintenance now") { run() }.disabled(running)
+            Button("Show files in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Settings.dir]) }
+            if !settings.data.lastMaintenance.isEmpty { Text("Last run \(settings.data.lastMaintenance)").font(.caption).foregroundStyle(.secondary) }
+        }
+        if !report.isEmpty { Text(report).font(.caption).foregroundStyle(.secondary) }
+        Text("Nightly: samples and typed text past their age expire; activities, goals and narratives past the archive age are written to Archive/daymap-YYYY-MM.jsonl and leave the database; duplicate vectors go; the journal is folded back and the file compacted. The map and reports keep everything within the archive age.").font(.caption).foregroundStyle(.secondary)
+    }
+    private func refresh() {
+        guard let store else { line = "The day map is off."; return }
+        let f = store.footprint()
+        line = "Day map database \(GoldfishStore.bytes(f.database)) + journal \(GoldfishStore.bytes(f.journal)) · archives \(GoldfishStore.bytes(f.archive)) · \(f.rows["spans"] ?? 0) activities · \(f.rows["samples"] ?? 0) samples · \(f.rows["inputs"] ?? 0) typed · \(f.rows["entities"] ?? 0) people & things · \(f.rows["goals"] ?? 0) goals"
+    }
+    private func run() {
+        running = true
+        report = (NSApp.delegate as? AppDelegate)?.brain.goldfish.maintain() ?? "The day map is off."
+        running = false
+        refresh()
     }
 }

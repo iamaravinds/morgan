@@ -135,7 +135,7 @@ struct HoloTint {
         let t = s.trimmingCharacters(in: .whitespaces).lowercased()
         if t.isEmpty { return nil }
         if t.hasPrefix("#") { return rgb(t) != nil ? .hex(t) : nil }
-        if let m = HoloMood(rawValue: t) ?? HoloMood.allCases.first(where: { $0.colourName == t }) { return m == .calm ? .none : .full(m) }
+        if let m = HoloMood(rawValue: t) ?? HoloMood.allCases.first(where: { $0.colourName == t }) { return m == .calm ? nil : .full(m) }
         switch t {
         case "red": return .hex("#FF3B30"); case "green": return .hex("#34C759"); case "yellow": return .hex("#FFD60A"); case "orange": return .hex("#FF9F0A")
         case "purple": return .hex("#AF52DE"); case "pink": return .hex("#FF6FB0"); case "white": return .hex("#F2F6FF"); case "teal": return .hex("#30D5C8")

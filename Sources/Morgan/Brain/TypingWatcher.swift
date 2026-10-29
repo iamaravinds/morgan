@@ -28,6 +28,8 @@ final class TypingWatcher {
         var rowID: Int64 = 0          // the saved row, so a longer version replaces it instead of adding another
     }
     private var current: Tracking?
+    /// Called when a field empties after typing: the message was sent (or the draft thrown away).
+    var onSent: ((TypedInput) -> Void)?
     private var lastCommitted: [String: String] = [:]    // field key → last text saved (no duplicates)
 
     static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
@@ -53,12 +55,16 @@ final class TypingWatcher {
         if text.count > 4000 { text = String(text.prefix(4000)) }
         if var c = current, c.key == key {
             if text.isEmpty && !c.text.isEmpty {                                   // submitted / cleared
-                commit(c, at: now, save: save); current = nil; return
+                commit(c, at: now, save: save); current = nil
+                let sent = c.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if sent.count >= 2 { onSent?(TypedInput(ts: now.timeIntervalSince1970, app: c.app, window: c.window, field: c.field, url: c.url, text: sent)) }
+                return
             }
             if text != c.text { c.text = text; c.lastChange = now; if !c.text.isEmpty && c.rowID != 0 && !text.hasPrefix(c.text) { c.rowID = 0 } }
             else if !c.text.isEmpty && now.timeIntervalSince(c.lastChange) >= 3 && lastCommitted[key] != c.text {   // paused: save, replacing the earlier save
                 c.rowID = save(TypedInput(ts: now.timeIntervalSince1970, app: c.app, window: c.window, field: c.field, url: c.url, text: c.text), c.rowID)
                 lastCommitted[key] = c.text
+                if lastCommitted.count > 200 { lastCommitted = [key: c.text] }               // a day of fields, not a month of them
             }
             current = c
         } else {
@@ -72,6 +78,7 @@ final class TypingWatcher {
         guard t.count >= 2, lastCommitted[c.key] != t else { return }
         _ = save(TypedInput(ts: now.timeIntervalSince1970, app: c.app, window: c.window, field: c.field, url: c.url, text: t), c.rowID)
         lastCommitted[c.key] = t
+        if lastCommitted.count > 200 { lastCommitted = [c.key: t] }
     }
 
     // MARK: accessibility
@@ -115,9 +122,17 @@ final class TypingWatcher {
         if PIIRedactor.isSensitive(app: app, title: window, blocked: []) { return nil }
         if url.isEmpty, let wAny = attr(el, kAXWindowAttribute), let u = attr(wAny as! AXUIElement, "AXDocument") as? String { url = u }
         let key = "\(owner)|\(CFHash(el))|\(field)"
-        return (el, (key, app, PIIRedactor.scrub(window), PIIRedactor.scrub(String(field.prefix(80))), PIIRedactor.scrub(String(url.prefix(300)))))
+        return (el, (key, app, PIIRedactor.scrub(window), PIIRedactor.scrub(String(field.prefix(80))), TypingWatcher.cleanURL(url)))
     }
 
+    /// A page address without its query string or fragment (tokens and session ids live there); file URLs keep only the file name.
+    static func cleanURL(_ raw: String) -> String {
+        guard !raw.isEmpty, let u = URL(string: raw) else { return "" }
+        if u.isFileURL { return u.lastPathComponent }
+        guard let host = u.host else { return "" }
+        let path = u.path == "/" ? "" : u.path
+        return String((host + path).prefix(200))
+    }
     /// Debug: describe the focused field right now (`Morgan --ax-focus`).
     static func describeFocus() -> String {
         guard trusted else { return "Accessibility not granted to this process" }

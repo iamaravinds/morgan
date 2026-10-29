@@ -27,15 +27,21 @@ if let i = args.firstIndex(of: "--render-history"), i + 1 < args.count {
     print("history preview written")
     exit(0)
 }
+/// The running app's message port answers at once; without it (an older app, or none running) the distributed notification goes out as before.
+func viaPort(_ op: String, _ args: [String: Any]) -> Bool { MorganIPC.portAvailable && MorganIPC().call(op, args, timeout: 5) != nil }
 if let i = args.firstIndex(of: "--claude"), i + 1 < args.count {
-    DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.aravind.morgan.claude"), object: nil,
-                                                                 userInfo: ["text": args[i + 1]], deliverImmediately: true)
+    if !viaPort("claude.event", ["text": args[i + 1]]) {
+        DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.aravind.morgan.claude"), object: nil,
+                                                                     userInfo: ["text": args[i + 1]], deliverImmediately: true)
+    }
     exit(0)
 }
 if let i = args.firstIndex(of: "--notify"), i + 2 < args.count {
     // Morgan --notify ok|fail "text"
-    DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.aravind.morgan.notify"), object: nil,
-                                                                 userInfo: ["status": args[i + 1], "text": args[i + 2]], deliverImmediately: true)
+    if !viaPort("notify", ["status": args[i + 1], "text": args[i + 2]]) {
+        DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.aravind.morgan.notify"), object: nil,
+                                                                     userInfo: ["status": args[i + 1], "text": args[i + 2]], deliverImmediately: true)
+    }
     print("sent")
     exit(0)
 }
@@ -46,10 +52,12 @@ if args.contains("--scan") {
     print("text:", snap.text.prefix(10).joined(separator: " | "))
     exit(0)
 }
-for (flag, name) in [("--send", "com.aravind.morgan.input"), ("--say", "com.aravind.morgan.say")] {
+for (flag, name, op) in [("--send", "com.aravind.morgan.input", "input"), ("--say", "com.aravind.morgan.say", "say")] {
     if let i = args.firstIndex(of: flag), i + 1 < args.count {
-        DistributedNotificationCenter.default().postNotificationName(Notification.Name(name), object: nil,
-                                                                     userInfo: ["text": args[i + 1]], deliverImmediately: true)
+        if !viaPort(op, ["text": args[i + 1]]) {
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name(name), object: nil,
+                                                                         userInfo: ["text": args[i + 1]], deliverImmediately: true)
+        }
         print("sent")
         exit(0)
     }
@@ -130,6 +138,9 @@ if let i = args.firstIndex(of: "--render-spread"), i + 2 < args.count {
 if args.contains("--mcp") {
     // Model Context Protocol server over stdio for Claude Code / Claude Desktop (scripts/morgan-mcp wraps this).
     MCPServer().run()
+}
+if args.contains("--test") {                                                   // the test suite (no XCTest in the Command Line Tools)
+    exit(MorganTests.run())
 }
 if args.contains("--validate") {
     MainActor.assumeIsolated { IconRenderer.validateAll() }

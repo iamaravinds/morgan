@@ -13,10 +13,7 @@ enum TerminalFocus {
     /// Returns a short description of what happened, for logs and tests.
     @discardableResult
     static func focus(_ t: Target) -> String {
-        guard let appName = Brain.terminalName(t.term) else {
-            if !t.cwd.isEmpty { NSWorkspace.shared.open(URL(fileURLWithPath: t.cwd)) }
-            return "unknown terminal \(t.term); opened the folder"
-        }
+        guard let appName = Brain.terminalName(t.term) ?? guess(t) else { return "no terminal known or running for the session" }
         switch appName {
         case "Terminal": return script(appleTerminal(tty: t.tty, cwd: t.cwd), app: appName)
         case "iTerm": return script(iTerm(tty: t.tty, cwd: t.cwd), app: appName)
@@ -26,8 +23,43 @@ enum TerminalFocus {
         }
     }
 
+    nonisolated static let knownTerminals = ["Warp", "iTerm", "Terminal", "Ghostty", "kitty", "Alacritty", "WezTerm", "Hyper", "Tabby"]
+    /// No terminal named for the session: the running terminal whose window names the project, else the first running one we know. Never the Finder.
+    static func guess(_ t: Target) -> String? {
+        let running = NSWorkspace.shared.runningApplications.compactMap { a -> (name: String, titles: [String])? in
+            guard let n = a.localizedName else { return nil }
+            return (n, PresentationGuard.windows(of: a.processIdentifier).map(\.title))
+        }
+        return guess(project: (t.cwd as NSString).lastPathComponent, running: running)
+    }
+    nonisolated static func guess(project: String, running: [(name: String, titles: [String])]) -> String? {
+        let known = knownTerminals.compactMap { k in running.first { $0.name.hasPrefix(k) }.map { (k, $0.titles) } }
+        if project.count > 2, let hit = known.first(where: { $0.1.contains { $0.lowercased().contains(project.lowercased()) } }) { return hit.0 }
+        return known.first?.0
+    }
+    /// What the walker would see, without pressing anything (RPC claude.focus with "dry": true).
+    static func inspect(_ t: Target) -> String {
+        let appName = Brain.terminalName(t.term) ?? guess(t) ?? "none"
+        var out = "trusted=\(AXIsProcessTrusted()) · term=\(t.term.isEmpty ? "(none)" : t.term) → \(appName) · tty=\(t.tty.isEmpty ? "(none)" : t.tty)"
+        guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == appName && $0.activationPolicy == .regular })
+                ?? NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").hasPrefix(appName) }) else { return out + " · not running" }
+        out += " · pid=\(app.processIdentifier)"
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        var v: CFTypeRef?
+        let err = AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &v)
+        out += " · ax windows=\(((v as? [AXUIElement]) ?? []).count) (err \(err.rawValue))"
+        let cg = PresentationGuard.windows(of: app.processIdentifier, allSpaces: true).map(\.title)
+        out += " · window titles=[" + cg.map { "“\($0)”" }.joined(separator: ", ") + "] · all=\(PresentationGuard.describeWindows(of: app.processIdentifier))"
+        var fv: CFTypeRef?
+        let ferr = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &fv)
+        if ferr == .success, let f = fv, CFGetTypeID(f) == AXUIElementGetTypeID() { var fp: pid_t = 0; AXUIElementGetPid(f as! AXUIElement, &fp); out += " · focused element pid=\(fp)" } else { out += " · focused element err \(ferr.rawValue)" }
+        let project = (t.cwd as NSString).lastPathComponent.lowercased()
+        if let f = cg.first { out += " · front names “\(project)”: \(f.lowercased().contains(project))" }
+        return out
+    }
+
     private static func activate(_ app: String) {
-        if let a = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == app }) { a.activate(options: [.activateAllWindows]) }
+        if let a = NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").hasPrefix(app) }) { a.activate(options: [.activateAllWindows]) }
         else { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = ["-a", app]; try? p.run() }
     }
 
@@ -85,57 +117,41 @@ enum TerminalFocus {
     private static func str(_ el: AXUIElement, _ n: String) -> String { (attr(el, n) as? String) ?? "" }
     private static func children(_ el: AXUIElement) -> [AXUIElement] { (attr(el, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
 
+    /// Warp shows nothing of its windows or menus through Accessibility, so its tabs are walked with its own shortcut
+    /// (⌘⇧] next tab, ⌘` next window) while the window title, read from the window server, is checked for the project
+    /// (Claude Code titles the tab "✳ project") or the words it last said; the walk stops back where it started.
     private static func warp(_ t: Target) -> String {
-        activate("Warp")
-        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Warp" }) else { return "Warp activated (no Accessibility to pick the tab)" }
-        let ax = AXUIElementCreateApplication(app.processIdentifier)
-        // the needles: the project folder's name (Claude Code puts it in the tab title), then the words it last said
+        guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Warp" && $0.activationPolicy == .regular })
+                ?? NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").hasPrefix("Warp") }) else { activate("Warp"); return "Warp launched" }
+        app.activate(options: [.activateAllWindows])
+        usleep(250_000)
+        let pid = app.processIdentifier
         let project = (t.cwd as NSString).lastPathComponent.lowercased()
         let words = t.hint.lowercased().split(separator: " ").prefix(6).joined(separator: " ")
-        enum Match: Int { case none = 0, screen = 1, title = 2 }
-        func match(_ w: AXUIElement) -> Match {
-            let title = str(w, kAXTitleAttribute).lowercased()
-            if project.count > 2, title.contains(project) { return .title }
-            let screen = children(w).compactMap { attr($0, kAXValueAttribute) as? String }.joined(separator: "\n").lowercased()
-            if project.count > 2, screen.contains("/" + project + "\n") || screen.contains("/" + project + " ") || screen.hasSuffix("/" + project) { return .screen }
-            if words.count > 12, screen.contains(words) { return .screen }
-            return .none
+        func titles() -> [String] { let on = PresentationGuard.windows(of: pid).map(\.title); return on.isEmpty ? PresentationGuard.windows(of: pid, allSpaces: true).map(\.title) : on }
+        func front() -> String { titles().first ?? "" }
+        func matches(_ s: String) -> Bool { let l = s.lowercased(); return (project.count > 2 && l.contains(project)) || (words.count > 12 && l.contains(words)) }
+        if matches(front()) { return "Warp: front tab already shows “\(front())”" }
+        guard AXIsProcessTrusted() else { return "Warp activated (no Accessibility to switch tabs)" }
+        guard !titles().isEmpty else { return "Warp activated (no window titles readable; Screen Recording lets Morgan read them)" }
+        func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
+                e.flags = flags; e.postToPid(pid)
+            }
+            usleep(200_000)
         }
-        func nextTabItem() -> AXUIElement? {
-            guard let bar = attr(ax, kAXMenuBarAttribute) else { return nil }
-            for item in children(bar as! AXUIElement) where str(item, kAXTitleAttribute) == "Window" {
-                for menu in children(item) { for mi in children(menu) where str(mi, kAXTitleAttribute) == "Show Next Tab" { return mi } }
+        let windowCount = max(1, titles().count)
+        for _ in 0..<windowCount {
+            let start = front()
+            for step in 0..<24 {
+                key(30, [.maskCommand, .maskShift])                                      // ⌘⇧]  next tab
+                let now = front()
+                if matches(now) { return "Warp: switched to tab “\(now)”" }
+                if now == start, step > 0 { break }                                     // back where this window started
             }
-            return nil
+            if windowCount > 1 { key(50, [.maskCommand]) }                              // ⌘`  next window
         }
-        guard let windows = attr(ax, kAXWindowsAttribute) as? [AXUIElement], !windows.isEmpty else { return "Warp activated (no window)" }
-        guard let next = nextTabItem() else { return "Warp activated (no tab menu)" }
-        func press(_ n: Int = 1) { for _ in 0..<n { AXUIElementPerformAction(next, kAXPressAction as CFString); usleep(170_000) } }
-        // one pass over each window's tabs: a title match wins at once, a screen match is remembered and returned to
-        for (wi, win) in windows.prefix(4).enumerated() {
-            if wi > 0 { AXUIElementPerformAction(win, kAXRaiseAction as CFString); usleep(200_000) }
-            let start = str(win, kAXTitleAttribute)
-            switch match(win) {
-            case .title: return "Warp: front tab already matches “\(start)”"
-            case .screen where t.cwd.isEmpty: return "Warp: front tab already matches"
-            default: break
-            }
-            var screenHit: Int? = match(win) == .screen ? 0 : nil
-            var steps = 0
-            for _ in 0..<24 {
-                press(); steps += 1
-                let title = str(win, kAXTitleAttribute)
-                let m = match(win)
-                if m == .title { return "Warp: switched to tab “\(title)”" }
-                if m == .screen, screenHit == nil { screenHit = steps }
-                if title == start, steps > 0 { break }                              // back where this window started
-            }
-            if let hit = screenHit {                                                  // walk round again to the remembered tab
-                press(hit); return "Warp: switched to the tab whose screen mentions “\(project)” (\(str(win, kAXTitleAttribute)))"
-            }
-            if windows.count > 1, wi + 1 < min(windows.count, 4) { continue }
-        }
-        if windows.count > 1 { AXUIElementPerformAction(windows[0], kAXRaiseAction as CFString) }
-        return "Warp: no tab matched “\(project)”; left on “\(str(windows[0], kAXTitleAttribute))”"
+        return "Warp: no tab names “\(project)”; left on “\(front())”"
     }
 }

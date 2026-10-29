@@ -247,7 +247,7 @@ final class HologramModel: ObservableObject {
             let uy: Double = p.y * beat.scale + beat.offset.y
             let tx: Double = geo.center.x + ux * R
             let ty: Double = geo.center.y - uy * R
-            let k: Double = 1 - exp(-rate[i] * beat.ease * dt)
+            let k: Double = 1 - exp(-rate[i] * beat.ease * (1 + (beat.shape.isFlat ? 0 : beat.spin)) * dt)   // a fast spin tracks tightly: lagging dots would narrow the ball
             pos[i].x += (tx - pos[i].x) * k
             pos[i].y += (ty - pos[i].y) * k
             if beat.shape.isFlat { let dz: Double = 0.55 + 1.6 * p.z / max(1, beat.scale); depths[i] = min(1, max(0.1, dz)) }
@@ -284,7 +284,7 @@ final class HologramModel: ObservableObject {
         frame.core = (center: cc, radius: R * 0.42 * beat.scale, intensity: coreI * beat.brightness)
         let floorA: Double = 0.28 * beat.brightness * (0.8 + 0.4 * env)
         frame.floor = (center: CGPoint(x: cc.x, y: geo.floorY), rx: R * 0.95 * beat.scale, ry: R * 0.2, alpha: floorA)
-        frame.heat = min(1, max(beat.heat, temper * 1.6))
+        frame.heat = min(1, max(beat.heat, max(0, temper - 0.3) * 1.6))          // calm and irritated stay blue; only a hot temper warms the light
         frame.tint = advanceTint(beat: beat, now: now, dt: dt)
         return frame
     }
@@ -319,7 +319,7 @@ final class HologramModel: ObservableObject {
         if sleeping { return HoloBeat(shape: .sphere, scale: 0.86, offset: SIMD2(0, -0.1), spin: 0.06, links: 0.6, glow: 0.45, brightness: 0.4, ease: 0.6).mood(.sleepy) }
         if happy { return HoloBeat(shape: .sphere, scale: 1.12, spin: 1.6, glow: 1.9, brightness: 1.15).mood(.happy) }
         if hovered { return HoloBeat(shape: .sphere, scale: 1.12, spin: 0.9 + temper, glow: 1.35, brightness: 1.1, ease: 1.4, jitter: 1 + temper * 1.8) }
-        return HoloBeat(shape: .sphere, spin: 0.35 + temper * 1.1, glow: 1 + temper * 0.6, jitter: 1 + temper * 1.8)
+        return HoloBeat(shape: .sphere, spin: 0.35 + max(0, temper - 0.3) * 1.1, glow: 1 + temper * 0.4, jitter: 1 + max(0, temper - 0.3) * 1.8)
     }
 
     /// A bright head with a tail of ~24 points, running along the point order (round a ring, up a helix).
