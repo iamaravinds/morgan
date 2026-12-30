@@ -49,5 +49,5 @@ There is a disk image for people who only want the app (`scripts/make-dmg.sh`) a
 
 ## Status
 
-Version 0.1.0. The code is private for now; the app is free, and nothing of what it records leaves your Mac except what
+Version 0.1.0. The code is public and the app is free, and nothing of what it records leaves your Mac except what
 you choose to send to your own model provider.
