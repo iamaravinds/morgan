@@ -51,3 +51,7 @@ There is a disk image for people who only want the app (`scripts/make-dmg.sh`) a
 
 Version 0.1.0. The code is public and the app is free, and nothing of what it records leaves your Mac except what
 you choose to send to your own model provider.
+
+## License
+
+Morgan is available under the [MIT License](LICENSE). Bundled code is listed in [third-party notices](THIRD_PARTY_NOTICES.md).
